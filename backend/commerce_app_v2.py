@@ -59,6 +59,8 @@ from persistent_scan_cache import get as persistent_cache_get, put as persistent
 from provenance import build_attestation, build_provenance
 from provider_scanner import scan_repo_provider
 from source_adapters import credentials_configured, normalize_provider_key, repo_head_identity
+from payment_guard import PaidRouteRefusalMiddleware, validate_payment_config
+from source_resolution import redact, resolve_and_scan
 
 from x402.http import FacilitatorConfig, HTTPFacilitatorClient, PaymentOption
 from x402.http.middleware.fastapi import PaymentMiddlewareASGI
@@ -75,10 +77,13 @@ app = FastAPI(title="RepoGuard Agent Commerce API", version="2.2.0")
 def validate_runtime_identity_on_startup() -> None:
     require_runtime_identity()
 
-X402_NETWORK = os.environ.get("REPOGUARD_X402_NETWORK", getattr(legacy, "X402_NETWORK", "eip155:84532"))
-X402_PAY_TO = os.environ.get("REPOGUARD_PAY_TO")
-X402_FACILITATOR_URL = os.environ.get("REPOGUARD_X402_FACILITATOR_URL", "https://x402.org/facilitator")
-MAX_REQUEST_BYTES = int(os.environ.get("REPOGUARD_MAX_REQUEST_BYTES", "65536"))
+# Fail-closed payment boundary (audit fix #1): an enabled-but-invalid
+# payment configuration refuses startup here, at import time.
+PAYMENT_CONFIG = validate_payment_config()
+X402_NETWORK = PAYMENT_CONFIG.network
+X402_PAY_TO = PAYMENT_CONFIG.pay_to or None
+X402_FACILITATOR_URL = PAYMENT_CONFIG.facilitator_url
+MAX_REQUEST_BYTES = int(os.environ.get("REPOGUARD_MAX_REQUEST_BYTES", "16777216"))
 MAX_CONCURRENT_SCANS = int(os.environ.get("REPOGUARD_MAX_CONCURRENT_SCANS", "4"))
 REQUEST_RATE_LIMIT = int(os.environ.get("REPOGUARD_REQUEST_RATE_LIMIT", "120"))
 REQUEST_RATE_WINDOW_SECONDS = int(os.environ.get("REPOGUARD_REQUEST_RATE_WINDOW_SECONDS", "60"))
@@ -181,21 +186,36 @@ async def launch_security_boundary(request: Request, call_next):
 @app.get("/v1/health", include_in_schema=False)
 def v1_health():
     return {
-        "status": "ok",
+        "status": "ok" if PAYMENT_CONFIG.enabled else "degraded",
         "service": "RepoGuard",
         "api_version": "2.2.0",
         "provider_adapters": "active",
         "public_preview_only": is_public_preview_only(),
         "x402_configured": bool(X402_PAY_TO),
+        "paid_routes_blocked": not PAYMENT_CONFIG.enabled,
         "max_concurrent_scans": MAX_CONCURRENT_SCANS,
         "runtime_identity": public_runtime_identity_view(),
         "persistent_cache": persistent_cache_stats(),
     }
 
 
+class RepoCredentials(BaseModel):
+    """Per-request buyer credentials. Used for this request only; never
+    persisted, logged, cached, or echoed (see source_resolution.redact)."""
+    kind: str = Field(default="token", max_length=64)
+    token: str | None = Field(default=None, max_length=4096)
+    username: str | None = Field(default=None, max_length=256)
+    installation_id: str | None = Field(default=None, max_length=64)
+
+
 class RepoRequest(BaseModel):
-    repo: str = Field(min_length=1, max_length=2048)
-    provider: str = Field(default="github", min_length=1, max_length=64)
+    repo: str = Field(default="", max_length=2048)
+    provider: str | None = Field(default=None, max_length=64)
+    source_url: str | None = Field(default=None, max_length=2048)
+    archive_b64: str | None = Field(default=None, max_length=20_000_000)
+    files: list[dict[str, Any]] | None = None
+    credentials: RepoCredentials | None = None
+    ref: str | None = Field(default=None, max_length=200)
 
 
 class VerifyCommitRequest(RepoRequest):
@@ -514,21 +534,60 @@ def _run_canonical_scan(body: RepoRequest, sku: str, request: Request | None = N
         SCAN_CONCURRENCY_GATE.release()
 
 
+def _credentials_dict(body: RepoRequest) -> dict | None:
+    if body.credentials is None:
+        return None
+    creds = {
+        "kind": body.credentials.kind,
+        "token": body.credentials.token,
+        "username": body.credentials.username,
+        "installation_id": body.credentials.installation_id,
+    }
+    return creds if (creds.get("token") or creds.get("installation_id")) else None
+
+
 def _run_canonical_scan_acquired(body: RepoRequest, sku: str) -> dict[str, Any]:
-    provider = _require_active_provider(body.provider)
     started = time.monotonic()
-    repo_key, head_sha, identity_url = _identity(provider, body.repo)
+    credentials = _credentials_dict(body)
+    credentialed = credentials is not None
+    has_archive = bool(body.archive_b64 or body.files)
+    provider = _provider_key(body.provider) if body.provider else None
 
-    cached = persistent_cache_get(repo_key, head_sha) if head_sha else None
-    cache_hit = cached is not None
-
-    if cache_hit:
-        result = cached
-    else:
+    # Cache identity is only meaningful for public, non-credentialed,
+    # URL/shorthand-addressed repositories. Credentialed and archive scans
+    # are never cached and never served from cache (tenant isolation).
+    repo_key = head_sha = identity_url = None
+    cache_hit = False
+    result = None
+    if not credentialed and not has_archive and (body.repo or body.source_url):
         try:
-            result = scan_repo_provider(provider, body.repo)
+            provider = _require_active_provider(body.provider or "github") if not body.source_url else provider
+        except HTTPException:
+            provider = provider  # ladder decides; cache identity is optional
+        if provider:
+            try:
+                repo_key, head_sha, identity_url = _identity(provider, body.source_url or body.repo)
+            except HTTPException:
+                repo_key = head_sha = identity_url = None
+            cached = persistent_cache_get(repo_key, head_sha) if (repo_key and head_sha) else None
+            if cached is not None:
+                result = cached
+                cache_hit = True
+
+    if result is None:
+        try:
+            result = resolve_and_scan(
+                repo=body.repo or None,
+                provider=body.provider,
+                source_url=body.source_url,
+                archive_b64=body.archive_b64,
+                files=body.files,
+                credentials=credentials,
+                git_ref=body.ref,
+            )
         except Exception as exc:
-            PROVIDER_CIRCUIT_BREAKER.record_failure(provider)
+            if provider:
+                PROVIDER_CIRCUIT_BREAKER.record_failure(provider)
             raise HTTPException(
                 status_code=503,
                 detail={
@@ -538,24 +597,31 @@ def _run_canonical_scan_acquired(body: RepoRequest, sku: str) -> dict[str, Any]:
                 },
                 headers={"Retry-After": "2"},
             ) from exc
-        if head_sha and isinstance(result, dict) and result.get("ok"):
+        if (not credentialed and not has_archive and head_sha and repo_key
+                and isinstance(result, dict) and result.get("ok")):
             persistent_cache_put(repo_key, head_sha, result)
 
     if not isinstance(result, dict):
         raise HTTPException(status_code=502, detail={"error": "INVALID_SCAN_RESULT", "provider": provider})
     if result.get("ok") is False:
         error_code = str(result.get("error") or "SCAN_FAILED")
-        if error_code in {"NETWORK_ERROR", "RATE_LIMIT", "GITHUB_ERROR", "PROVIDER_TIMEOUT", "SCAN_ERROR"}:
+        if error_code in {"NETWORK_ERROR", "RATE_LIMIT", "GITHUB_ERROR", "PROVIDER_TIMEOUT", "SCAN_ERROR"} and provider:
             PROVIDER_CIRCUIT_BREAKER.record_failure(provider)
         retryable = error_code in {"NETWORK_ERROR", "RATE_LIMIT", "GITHUB_ERROR", "PROVIDER_TIMEOUT", "SCAN_ERROR"}
+        detail: dict[str, Any] = {"error": error_code, "message": redact(result.get("message"), credentials)}
+        if result.get("unlock"):
+            detail["unlock"] = result["unlock"]
+        if result.get("resolution"):
+            detail["resolution"] = result["resolution"]
         raise HTTPException(
             status_code=503 if retryable else 422,
-            detail={"error": error_code, "message": result.get("message")},
+            detail=detail,
             headers={"Retry-After": "2"} if retryable else None,
         )
 
+    provider = str(result.get("provider") or provider or "github")
     result_repo = result.get("repo") if isinstance(result.get("repo"), dict) else {}
-    repository = result_repo.get("fullName") or repo_key.split(":", 1)[-1] or body.repo
+    repository = result_repo.get("fullName") or (repo_key.split(":", 1)[-1] if repo_key else None) or body.repo or "uploaded-repository"
     repository_url = result_repo.get("url") or result.get("repository_url") or identity_url
     effective_sha = result.get("commitSha") or head_sha
 
@@ -592,6 +658,8 @@ def _run_canonical_scan_acquired(body: RepoRequest, sku: str) -> dict[str, Any]:
         "latency_ms": latency_ms,
         "result": result,
         "provenance": provenance,
+        "resolution": result.get("resolution"),
+        "coverage": result.get("coverage"),
     }
 
 
@@ -635,7 +703,32 @@ def products():
 
 @app.post("/v1/repoguard/preflight")
 def preflight(body: RepoRequest):
-    provider = _provider_key(body.provider)
+    from source_adapters import detect_provider_from_url
+
+    credentials = _credentials_dict(body)
+    target = body.source_url or body.repo
+    detected = detect_provider_from_url(target) if target.lower().startswith(("https://", "http://")) else None
+    provider = _provider_key(body.provider) if body.provider else (detected or ("generic_git" if target.lower().startswith("https://") else "github"))
+    if body.archive_b64 or body.files:
+        return {
+            "provider": "archive" if body.archive_b64 else "inline_files",
+            "supported": True,
+            "adapter_status": "active",
+            "reachable": True,
+            "scan_available": True,
+            "resolution_rung": "archive_upload" if body.archive_b64 else "inline_files",
+            "products": discovery_catalog(),
+        }
+    if detected and body.provider and _provider_key(body.provider) not in {detected, "generic_git"}:
+        return {
+            "provider": provider,
+            "supported": True,
+            "reachable": False,
+            "scan_available": False,
+            "error": "HOST_MISMATCH",
+            "message": f"URL host belongs to provider '{detected}'; resubmit with that provider or omit provider.",
+            "products": discovery_catalog(),
+        }
     capabilities = provider_capabilities()
     provider_info = capabilities.get(provider)
     if provider_info is None:
@@ -655,19 +748,23 @@ def preflight(body: RepoRequest):
             "products": discovery_catalog(),
         }
 
-    if not provider_allowed_in_launch(provider_info):
+    if not provider_allowed_in_launch(provider_info) and not credentials:
         return {
             "provider": provider,
             "supported": True,
             "adapter_status": "active",
             "scan_available": False,
-            "error": "PUBLIC_PREVIEW_ONLY",
-            "message": "This provider requires authenticated/private access and is disabled for the current launch scope.",
+            "error": "REPOSITORY_ACCESS_REQUIRED",
+            "message": "This provider requires authenticated access. Resubmit with per-request credentials or an archive upload.",
+            "unlock": [
+                "per-request read-only token for this repository",
+                "zip/tarball archive upload (archive_b64)",
+            ],
             "provider_info": provider_info,
             "products": discovery_catalog(),
         }
 
-    if provider_info.get("auth_required") and not credentials_configured(provider):
+    if provider_info.get("auth_required") and not credentials and not credentials_configured(provider):
         return {
             "provider": provider,
             "supported": True,
@@ -680,9 +777,9 @@ def preflight(body: RepoRequest):
         }
 
     try:
-        repo_key, head_sha, repository_url = repo_head_identity(provider, body.repo)
+        repo_key, head_sha, repository_url = repo_head_identity(provider, target, credentials=credentials)
         repository = repo_key.split(":", 1)[-1]
-        return {
+        payload = {
             "provider": provider,
             "supported": True,
             "adapter_status": "active",
@@ -694,6 +791,18 @@ def preflight(body: RepoRequest):
             "provider_info": provider_info,
             "products": discovery_catalog(),
         }
+        if not head_sha:
+            payload["error"] = "REPOSITORY_ACCESS_REQUIRED"
+            payload["message"] = (
+                "Repository was not reachable with the access granted so far. "
+                "A paid scan will still be attempted through the full resolution "
+                "ladder; grant access by any rung below to guarantee it.")
+            payload["unlock"] = [
+                "per-request read-only token for this repository",
+                "zip/tarball archive upload (archive_b64)",
+                "make the repository public, then resubmit",
+            ]
+        return payload
     except ValueError as exc:
         return {
             "provider": provider,
@@ -923,7 +1032,27 @@ async def _x402_settle_failure(context) -> None:
 if X402_PAY_TO:
     facilitator = HTTPFacilitatorClient(FacilitatorConfig(url=X402_FACILITATOR_URL))
     x402_server = x402ResourceServer(facilitator)
-    x402_server.register(X402_NETWORK, ExactEvmServerScheme())
+    evm_scheme = ExactEvmServerScheme()
+    if X402_NETWORK == "eip155:1337":
+        # Local proof chain only (payment_guard requires the explicit
+        # REPOGUARD_X402_ALLOW_LOCAL_CHAIN=1 interlock): teach the scheme
+        # the local MockUSDC asset so dollar prices parse.
+        from x402.mechanisms.evm.exact.server import AssetAmount
+
+        _local_asset = os.environ.get("REPOGUARD_LOCAL_USDC_ASSET", "").strip()
+
+        def _local_money_parser(price, network):
+            if str(network) != "eip155:1337" or not _local_asset:
+                return None
+            dollars = float(str(price).lstrip("$"))
+            return AssetAmount(
+                amount=str(int(round(dollars * 1_000_000))),
+                asset=_local_asset,
+                extra={"name": "USDC", "version": "2", "assetTransferMethod": "eip3009"},
+            )
+
+        evm_scheme.register_money_parser(_local_money_parser)
+    x402_server.register(X402_NETWORK, evm_scheme)
     x402_server.on_after_verify(_x402_after_verify)
     x402_server.on_verify_failure(_x402_verify_failure)
     x402_server.on_before_settle(_x402_before_settle)
@@ -949,6 +1078,14 @@ if X402_PAY_TO:
 
     app.add_middleware(PaymentMiddlewareASGI, routes=paid_routes, server=x402_server)
     app.add_middleware(PaymentOperationsBoundary)
+else:
+    # Fail-closed backstop (audit fix #1): without a valid payment boundary
+    # the paid routes refuse service instead of serving free scans.
+    app.add_middleware(
+        PaidRouteRefusalMiddleware,
+        paid_paths={product.endpoint for product in PRODUCTS.values() if product.paid},
+        max_bytes_getter=lambda: MAX_REQUEST_BYTES,
+    )
 
 
 app.mount("/", legacy.app)

@@ -9,27 +9,31 @@ from scanner import (
     SEVERITY_WEIGHTS,
     _calc_score,
     _derive_gates,
-    _derive_status,
+    derive_status_with_coverage,
     _run_checks,
 )
 from source_adapters import fetch_snapshot, normalize_provider_key
 
 
-def scan_repo_provider(provider: str, repo_input: str) -> dict[str, Any]:
-    key = normalize_provider_key(provider)
-    snapshot = fetch_snapshot(key, repo_input, CORE_FILES)
-    if not snapshot.get("ok"):
-        return snapshot
+def scan_snapshot(snapshot: dict[str, Any]) -> dict[str, Any]:
+    """Run the canonical checks over an already-fetched snapshot.
 
+    Used by every source rung (provider clone, generic git, archive upload,
+    inline files) so verdict semantics are identical across sources.
+    """
+    key = normalize_provider_key(str(snapshot.get("provider") or "generic_git"))
     file_map = snapshot.get("file_map") or {}
     findings, signals = _run_checks(file_map)
     for finding in findings:
         finding["source"] = f"live_{key}_scan"
 
+    coverage = snapshot.get("coverage") or {
+        "files_examined": len(file_map), "files_total": len(file_map), "truncated": False,
+    }
     score = _calc_score(findings)
-    status = _derive_status(score, findings)
+    status = derive_status_with_coverage(score, findings, coverage)
     gates = _derive_gates(signals, findings)
-    repo_id = snapshot.get("repository_id") or repo_input
+    repo_id = snapshot.get("repository_id") or "uploaded-repository"
     parts = [p for p in str(repo_id).split("/") if p]
     owner = "/".join(parts[:-1]) if len(parts) > 1 else None
     name = parts[-1] if parts else str(repo_id)
@@ -52,7 +56,8 @@ def scan_repo_provider(provider: str, repo_input: str) -> dict[str, Any]:
         "commitTimestamp": snapshot.get("commit_timestamp"),
         "scanTime": datetime.now(timezone.utc).isoformat(),
         "filesScanned": list(file_map.keys()),
-        "filesUnavailable": max(0, len(CORE_FILES) - len(file_map)),
+        "filesUnavailable": max(0, int(coverage.get("files_total") or 0) - len(file_map)),
+        "coverage": coverage,
         "rulesExecuted": RULES_EXECUTED,
         "findings": findings,
         "score": score,
@@ -76,3 +81,12 @@ def scan_repo_provider(provider: str, repo_input: str) -> dict[str, Any]:
             ],
         },
     }
+
+
+def scan_repo_provider(provider: str, repo_input: str, credentials: dict | None = None,
+                       git_ref: str | None = None) -> dict[str, Any]:
+    key = normalize_provider_key(provider)
+    snapshot = fetch_snapshot(key, repo_input, CORE_FILES, credentials=credentials, git_ref=git_ref)
+    if not snapshot.get("ok"):
+        return snapshot
+    return scan_snapshot(snapshot)
