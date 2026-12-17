@@ -1,0 +1,122 @@
+{
+  "instances": [
+    {
+      "fixture": "bad-01-secrets",
+      "type": "secret-token",
+      "file": "src/config.js"
+    },
+    {
+      "fixture": "bad-01-secrets",
+      "type": "secret-token-aws",
+      "file": "src/config.js"
+    },
+    {
+      "fixture": "bad-01-secrets",
+      "type": "secret-generic",
+      "file": "src/config.js"
+    },
+    {
+      "fixture": "bad-02-env-committed",
+      "type": "env-committed",
+      "file": ".env"
+    },
+    {
+      "fixture": "bad-02-env-committed",
+      "type": "secret-token",
+      "file": ".env"
+    },
+    {
+      "fixture": "bad-03-ci-danger",
+      "type": "ci-prt",
+      "file": ".github/workflows/ci.yml"
+    },
+    {
+      "fixture": "bad-03-ci-danger",
+      "type": "ci-write-all",
+      "file": ".github/workflows/ci.yml"
+    },
+    {
+      "fixture": "bad-04-unsafe-exec",
+      "type": "unsafe-exec",
+      "file": "src/run.js"
+    },
+    {
+      "fixture": "bad-04-unsafe-exec",
+      "type": "unsafe-exec",
+      "file": "Dockerfile"
+    },
+    {
+      "fixture": "bad-04-unsafe-exec",
+      "type": "unsafe-exec",
+      "file": "scripts/setup.sh"
+    },
+    {
+      "fixture": "bad-05-deps-docs",
+      "type": "dep-wildcard",
+      "file": "package.json"
+    },
+    {
+      "fixture": "bad-05-deps-docs",
+      "type": "dep-no-lockfile",
+      "file": "package.json"
+    },
+    {
+      "fixture": "bad-05-deps-docs",
+      "type": "missing-build",
+      "file": "package.json"
+    },
+    {
+      "fixture": "bad-05-deps-docs",
+      "type": "env-undocumented",
+      "file": ".env.example"
+    },
+    {
+      "fixture": "bad-05-deps-docs",
+      "type": "readme",
+      "file": "README.md"
+    },
+    {
+      "fixture": "bad-05-deps-docs",
+      "type": "replit-no-deployment",
+      "file": ".replit"
+    },
+    {
+      "fixture": "bad-05-deps-docs",
+      "type": "vuln-dep-probe",
+      "file": "package.json"
+    },
+    {
+      "fixture": "bad-06-key-tls-example",
+      "type": "private-key",
+      "file": "certs/key.pem"
+    },
+    {
+      "fixture": "bad-06-key-tls-example",
+      "type": "tls-disabled",
+      "file": "src/client.js"
+    },
+    {
+      "fixture": "bad-06-key-tls-example",
+      "type": "secret-in-example",
+      "file": ".env.example"
+    },
+    {
+      "fixture": "bad-06-key-tls-example",
+      "type": "secret-token",
+      "file": ".env.example"
+    }
+  ],
+  "verdicts": {
+    "bad-01-secrets": "NOT_SAFE",
+    "bad-02-env-committed": "NOT_SAFE",
+    "bad-03-ci-danger": "NOT_SAFE",
+    "bad-04-unsafe-exec": "NOT_SAFE",
+    "bad-05-deps-docs": "SAFE_WITH_ISSUES",
+    "bad-06-key-tls-example": "NOT_SAFE",
+    "good-01-clean-node": "SAFE",
+    "good-02-clean-python": "SAFE",
+    "good-03-lookalikes": "SAFE",
+    "good-04-minimal": "SAFE",
+    "good-05-safe-ci": "SAFE"
+  }
+}
