@@ -68,7 +68,18 @@ def test_http_clone_urls_are_rejected():
 
 def test_hosted_provider_rejects_mismatched_host():
     with pytest.raises(ValueError, match="does not match provider"):
-        build_clone_url("gitlab", "https://attacker.example/acme/widget.git")
+        build_clone_url("github", "https://attacker.example/acme/widget.git")
+
+
+def test_self_hosted_gitlab_host_allowed_behind_ssrf_boundary(monkeypatch):
+    # Melvin's multi-source direction: self-hosted GitLab is a first-class
+    # rung, bounded by SSRF validation instead of a gitlab.com-only rule.
+    import source_adapters
+
+    monkeypatch.setattr(source_adapters, "_resolve_host_ips", lambda host: {"93.184.216.34"})
+    ref = build_clone_url("gitlab", "https://git.acme.example/acme/widget.git")
+    assert ref.provider == "gitlab"
+    assert ref.clone_url == "https://git.acme.example/acme/widget.git"
 
 
 def test_clone_url_rejects_embedded_credentials():

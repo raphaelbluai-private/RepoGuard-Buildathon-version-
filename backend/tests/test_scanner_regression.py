@@ -210,3 +210,17 @@ def test_score_under_60_forces_ship_blocked():
 
 def test_safe_status_at_clean_threshold():
     assert scanner._derive_status(85, []) == "SAFE_TO_SHIP"
+
+
+def test_fetch_head_parses_commit_identity(monkeypatch):
+    class FakeResponse:
+        status_code = 200
+
+        def json(self):
+            return {"commit": {"sha": "abc123",
+                               "commit": {"committer": {"date": "2026-12-17T00:00:00Z"}}}}
+
+    monkeypatch.setattr(scanner, "_gh_get", lambda url, token=None: FakeResponse())
+    sha, ts = scanner._fetch_head("octocat", "Hello-World", "master")
+    assert sha == "abc123"
+    assert ts == "2026-12-17T00:00:00Z"

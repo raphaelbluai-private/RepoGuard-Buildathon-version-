@@ -132,7 +132,7 @@ def test_scanner_exception_marks_paid_fulfillment_retriable(tmp_path, monkeypatc
     def explode(*args, **kwargs):
         raise RuntimeError("scanner unavailable")
 
-    monkeypatch.setattr(commerce_app_v2, "scan_repo_provider", explode)
+    monkeypatch.setattr(commerce_app_v2, "resolve_and_scan", explode)
 
     with pytest.raises(commerce_app_v2.HTTPException) as exc:
         commerce_app_v2._run_canonical_scan(
