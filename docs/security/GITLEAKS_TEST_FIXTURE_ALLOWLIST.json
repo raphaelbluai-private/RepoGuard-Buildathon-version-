@@ -22,6 +22,34 @@
       "file": "backend/tests/test_scanner_regression.py",
       "commit": "5f74b053abf759fdd32fca1ceb84efefc9f1f27b",
       "rationale": "Intentional fake GitHub PAT-shaped string used to verify RepoGuard scanner detection."
+    },
+    {
+      "fingerprint": "dc1a519e876a294f51c55f20c18123ef4e2a44fb:backend/tests/fixtures/bad-01-secrets/src/config.js:generic-api-key:1",
+      "rule_id": "generic-api-key",
+      "file": "backend/tests/fixtures/bad-01-secrets/src/config.js",
+      "commit": "dc1a519e876a294f51c55f20c18123ef4e2a44fb",
+      "rationale": "Dec 17 2026 reputation-audit fixture bad-01: intentional fake secrets in src/ proving full-tree detection (audit fix #2/#7). Values are canonical examples, not credentials."
+    },
+    {
+      "fingerprint": "dc1a519e876a294f51c55f20c18123ef4e2a44fb:backend/tests/fixtures/bad-02-env-committed/.env:generic-api-key:1",
+      "rule_id": "generic-api-key",
+      "file": "backend/tests/fixtures/bad-02-env-committed/.env",
+      "commit": "dc1a519e876a294f51c55f20c18123ef4e2a44fb",
+      "rationale": "Dec 17 2026 reputation-audit fixture bad-02: intentionally committed .env with sequential fake token proving ENV_COMMITTED detection (audit fix #7)."
+    },
+    {
+      "fingerprint": "1a09d06491a1091fba50bbf4e5d1ff5afe91a495:backend/tests/fixtures/bad-06-key-tls-example/certs/key.pem:private-key:1",
+      "rule_id": "private-key",
+      "file": "backend/tests/fixtures/bad-06-key-tls-example/certs/key.pem",
+      "commit": "1a09d06491a1091fba50bbf4e5d1ff5afe91a495",
+      "rationale": "Dec 17 2026 reputation-audit fixture bad-06: throwaway key generated for the fixture only, proving private-key detection (audit fix #7). Not used by any system."
+    },
+    {
+      "fingerprint": "1a09d06491a1091fba50bbf4e5d1ff5afe91a495:backend/tests/fixtures/bad-06-key-tls-example/.env.example:gcp-api-key:1",
+      "rule_id": "gcp-api-key",
+      "file": "backend/tests/fixtures/bad-06-key-tls-example/.env.example",
+      "commit": "1a09d06491a1091fba50bbf4e5d1ff5afe91a495",
+      "rationale": "Dec 17 2026 reputation-audit fixture bad-06: intentional fake key in .env.example proving SECRET_IN_EXAMPLE detection (audit fix #7)."
     }
   ]
 }
