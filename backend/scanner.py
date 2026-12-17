@@ -26,7 +26,7 @@ TIMEOUT = 8
 
 SEVERITY_WEIGHTS = {"critical": 25, "high": 15, "medium": 8, "low": 3}
 
-RULES_EXECUTED = 12  # number of distinct check categories in the engine
+RULES_EXECUTED = 17  # number of distinct check categories in the engine
 
 CORE_FILES = [
     "package.json", "pnpm-lock.yaml", "package-lock.json", "yarn.lock",
@@ -62,6 +62,53 @@ UNSAFE_PATTERNS = [
     (re.compile(r"curl\b[^\n]*\|\s*(?:bash|sh)\b"),             "curl | sh",                 "high"),
     (re.compile(r"wget\b[^\n]*\|\s*(?:bash|sh)\b"),             "wget | sh",                 "high"),
 ]
+
+# Generic hardcoded-credential assignment (audit fix #3). Values that look
+# like placeholders or live in test/fixture paths are suppressed below so
+# lookalikes (audit good-03) do not false-block clean repos.
+GENERIC_SECRET_RE = re.compile(
+    r"(?i)[A-Za-z0-9_]*(?:api[_-]?key|secret|password|passwd|pwd|token|auth[_-]?key|access[_-]?key|private[_-]?key)\b"
+    r"\s*[:=]\s*['\"]([^'\"]{8,})['\"]"
+)
+_PLACEHOLDER_VALUE_RE = re.compile(
+    r"(?i)(your[-_ ]|placeholder|example|sample|dummy|fake|test|mock|changeme|"
+    r"replace[-_ ]?me|insert|xxx+|<[^>]+>|\$\{|process\.env|os\.environ|getenv|"
+    r"hunter2|password123|letmein|redacted|not[-_ ]?a[-_ ]?real)"
+)
+_TEST_PATH_RE = re.compile(
+    r"(?i)(^|/)(tests?|__tests__|fixtures?|mocks?|examples?|samples?|specs?|testdata)(/|$)"
+    r"|(_test|\.test|\.spec|_spec)\.[a-z0-9]+$"
+)
+_COMMENT_LINE_RE = re.compile(r"^\s*(//|#|\*|/\*|<!--|--|;)")
+
+# TLS verification disabled (audit fix #3; stand-in RG-NET-001 parity).
+TLS_DISABLED_PATTERNS = [
+    (re.compile(r"rejectUnauthorized\s*:\s*false"), "rejectUnauthorized: false"),
+    (re.compile(r"verify\s*=\s*False"), "verify=False"),
+    (re.compile(r"_create_unverified_context"), "ssl unverified context"),
+    (re.compile(r"CURLOPT_SSL_VERIFYPEER\s*,\s*(?:false|0)"), "CURLOPT_SSL_VERIFYPEER off"),
+    (re.compile(r"InsecureSkipVerify\s*:\s*true"), "InsecureSkipVerify: true"),
+]
+
+# Multi-line command-injection shape: child_process imported in the file and
+# an exec/spawn call built with concatenation/interpolation anywhere in it.
+_CHILD_PROCESS_IMPORT_RE = re.compile(r"child_process")
+_EXEC_INTERPOLATION_RE = re.compile(
+    r"\b(?:exec|execSync|spawn|spawnSync)\s*\([^)]*(?:\+|\$\{|%s|\.format\()"
+)
+
+
+def _is_test_path(path: str) -> bool:
+    return bool(_TEST_PATH_RE.search(path or ""))
+
+
+def _strip_comment_lines(content: str) -> str:
+    """Blank out pure-comment lines so prose like 'never use eval()' in a
+    comment does not fire code-execution rules (audit good-03 FP)."""
+    return "\n".join(
+        "" if _COMMENT_LINE_RE.match(line) else line
+        for line in (content or "").split("\n")
+    )
 
 # Heuristic: code that reads env vars.
 ENV_USAGE_RE = re.compile(
@@ -118,6 +165,29 @@ def normalize_repo(s: str):
     s = (s or "").strip()          # strip all leading/trailing whitespace + newlines
     if not s:
         return None, None, "Repository is required."
+    # Host-aware parsing (audit fix #5): never extract owner/repo from a
+    # non-GitHub host and scan a same-named GitHub repo instead.
+    lowered = s.lower()
+    if "://" in lowered:
+        host = lowered.split("://", 1)[1].split("/", 1)[0].split("@")[-1].split(":")[0]
+        if host not in {"github.com", "www.github.com"}:
+            return None, None, (
+                f"HOST_MISMATCH: '{host}' is not github.com. This input is not scanned "
+                "against GitHub; resubmit with the matching provider or as a generic "
+                "git URL / archive so the repository you named is the one scanned."
+            )
+    elif lowered.startswith(("git@", "ssh://")) or "@" in s.split("/", 1)[0]:
+        host_part = s.split("@", 1)[-1].split(":", 1)[0].split("/", 1)[0].lower()
+        if host_part not in {"github.com", "www.github.com"}:
+            return None, None, (
+                f"HOST_MISMATCH: '{host_part}' is not github.com. Resubmit with the "
+                "matching provider or as a generic git URL / archive."
+            )
+    elif s.startswith(("/", "./", "../", "~")) or ("/" in s and "." in s.split("/", 1)[0]):
+        return None, None, (
+            "HOST_MISMATCH: this looks like a local path or non-GitHub host, not a "
+            "GitHub owner/repo. Resubmit as an archive upload or a generic git URL."
+        )
     # Strip query strings / fragments / trailing slashes
     s = s.split("?", 1)[0].split("#", 1)[0].rstrip("/")
     # Strip GitHub URL suffixes after owner/repo:
@@ -139,8 +209,15 @@ class GitHubRateLimited(Exception):
     pass
 
 
-def _gh_get(url: str):
-    return requests.get(url, headers=_GH_HEADERS, timeout=TIMEOUT)
+def _gh_headers_for(token: str | None = None) -> dict:
+    headers = dict(_GH_HEADERS)
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    return headers
+
+
+def _gh_get(url: str, token: str | None = None):
+    return requests.get(url, headers=_gh_headers_for(token), timeout=TIMEOUT)
 
 
 def _is_rate_limited(r) -> bool:
@@ -155,9 +232,9 @@ def _is_rate_limited(r) -> bool:
     return False
 
 
-def _fetch_file(owner: str, repo: str, path: str, ref: str):
+def _fetch_file(owner: str, repo: str, path: str, ref: str, token: str | None = None):
     try:
-        r = _gh_get(f"{GITHUB_API}/repos/{owner}/{repo}/contents/{path}?ref={ref}")
+        r = _gh_get(f"{GITHUB_API}/repos/{owner}/{repo}/contents/{path}?ref={ref}", token=token)
     except requests.RequestException:
         return None
     if _is_rate_limited(r):
@@ -183,7 +260,7 @@ def _fetch_file(owner: str, repo: str, path: str, ref: str):
         return None
 
 
-def _safe_fetch(owner: str, repo: str, path: str, ref: str):
+def _safe_fetch(owner: str, repo: str, path: str, ref: str, token: str | None = None):
     """Thread-safe wrapper used by the parallel fan-out.
 
     Returns:
@@ -194,7 +271,7 @@ def _safe_fetch(owner: str, repo: str, path: str, ref: str):
         executor.map, so the caller checks the sentinel)
     """
     try:
-        return _fetch_file(owner, repo, path, ref)
+        return _fetch_file(owner, repo, path, ref, token=token)
     except GitHubRateLimited:
         return "RATE_LIMIT"
 
@@ -568,9 +645,37 @@ def _run_checks(file_map: dict[str, str]):
         )
 
     # ── Check 11: unsafe execution patterns ──
+    # Comment lines are blanked and test/fixture paths are suppressed so
+    # prose and test doubles do not false-block clean repos (audit fix #3).
     for path, content in file_map.items():
+        if _is_test_path(path):
+            continue
+        code_only = _strip_comment_lines(content)
+        if _CHILD_PROCESS_IMPORT_RE.search(code_only) and _EXEC_INTERPOLATION_RE.search(code_only):
+            fb.add(
+                category="Unsafe Shell Execution", severity="high", file=path,
+                title=f"Shell execution with string interpolation in {path}",
+                what=f"{path} imports child_process and builds a shell command with concatenation/interpolation.",
+                why="Interpolated shell commands turn any attacker-controlled value into arbitrary command execution.",
+                how="Use execFile/spawn with an argument array and validated inputs; never build shell strings from variables.",
+                fix_plan=[
+                    f"Find the interpolated exec/spawn call in {path}",
+                    "Replace with execFile + argument array",
+                    "Add a regression test that rejects malicious input",
+                    "Re-run the scan",
+                ],
+                evidence={
+                    "ruleId": "UNSAFE_EXEC_INTERPOLATION",
+                    "evidenceType": "regex_match_multiline",
+                    "evidenceFile": path,
+                    "evidenceSnippet": "child_process + interpolated exec/spawn",
+                    "evidenceLine": None,
+                    "confidence": "high",
+                    "source": "live_github_scan",
+                },
+            )
         for pat, label, sev in UNSAFE_PATTERNS:
-            m = pat.search(content)
+            m = pat.search(code_only)
             if m:
                 redacted = _redact(m.group(0))
                 fb.add(
@@ -649,6 +754,165 @@ def _run_checks(file_map: dict[str, str]):
                 },
             )
 
+    # ── Check 13: generic hardcoded credentials (audit fix #3) ──
+    for path, content in file_map.items():
+        if _is_test_path(path) or path in (".env", ".env.example", ".env.sample"):
+            continue
+        for m in GENERIC_SECRET_RE.finditer(_strip_comment_lines(content)):
+            value = m.group(1)
+            if _PLACEHOLDER_VALUE_RE.search(value):
+                continue
+            if any(pat.search(value) for pat, _ in SECRET_PATTERNS):
+                continue  # already reported as a provider-token finding
+            fb.add(
+                category="Secrets Exposure", severity="critical", file=path,
+                title=f"Hardcoded credential assignment in {path}",
+                what=f"A credential-like variable is assigned a literal value in {path}.",
+                why="Hardcoded credentials grant anyone with repo read access immediate use of the credential.",
+                how="Move the value to a secret store / environment variable and rotate the exposed credential.",
+                fix_plan=[
+                    f"Remove the literal credential from {path}",
+                    "Rotate the credential at the provider",
+                    "Load it from the environment at runtime",
+                    "Re-run the scan to confirm",
+                ],
+                evidence={
+                    "ruleId": "SECRET_GENERIC",
+                    "evidenceType": "regex_match",
+                    "evidenceFile": path,
+                    "evidenceSnippet": _redact(value),
+                    "evidenceLine": None,
+                    "confidence": "medium",
+                    "source": "live_github_scan",
+                },
+            )
+            break
+
+    # ── Check 14: pull_request_target (GitHub-only, block-tier; audit #3) ──
+    for wf in workflow_paths:
+        wf_content = file_map[wf]
+        if re.search(r"pull_request_target", wf_content):
+            has_write_all = bool(re.search(r"permissions:\s*write-all", wf_content))
+            checks_out_pr_head = bool(re.search(
+                r"ref:\s*\$\{\{\s*github\.event\.pull_request\.head", wf_content))
+            sev = "critical" if (has_write_all or checks_out_pr_head) else "high"
+            fb.add(
+                category="Permission Scope Risk", severity=sev, file=wf,
+                title="Workflow uses pull_request_target trigger",
+                what=f"{wf} runs on pull_request_target, which executes with base-repo secrets and write token scope.",
+                why="Combined with checking out PR-head code or write-all permissions this is a known repository-takeover pattern.",
+                how="Use pull_request for untrusted code, or never check out PR-head code under pull_request_target; scope permissions to read-only.",
+                fix_plan=[
+                    "Replace pull_request_target with pull_request where possible",
+                    "Never check out github.event.pull_request.head under pull_request_target",
+                    "Scope GITHUB_TOKEN permissions to the minimum",
+                    "Re-run the scan",
+                ],
+                evidence={
+                    "ruleId": "WORKFLOW_PULL_REQUEST_TARGET",
+                    "evidenceType": "regex_match",
+                    "evidenceFile": wf,
+                    "evidenceSnippet": "pull_request_target",
+                    "evidenceLine": None,
+                    "confidence": "high",
+                    "source": "live_github_scan",
+                    "scope": "github_only",
+                },
+            )
+
+    # ── Check 15: TLS verification disabled (audit fix #3) ──
+    for path, content in file_map.items():
+        if _is_test_path(path):
+            continue
+        code_only = _strip_comment_lines(content)
+        for pat, label in TLS_DISABLED_PATTERNS:
+            if pat.search(code_only):
+                fb.add(
+                    category="Unsafe Shell Execution", severity="high", file=path,
+                    title=f"TLS verification disabled in {path}",
+                    what=f"{path} disables TLS certificate verification ({label}).",
+                    why="Without certificate verification, network attackers can intercept and modify traffic (MITM).",
+                    how="Remove the verification bypass and fix the underlying certificate issue instead.",
+                    fix_plan=[
+                        f"Remove '{label}' from {path}",
+                        "Install the correct CA chain if a private CA is used",
+                        "Re-run the scan",
+                    ],
+                    evidence={
+                        "ruleId": "TLS_DISABLED",
+                        "evidenceType": "regex_match",
+                        "evidenceFile": path,
+                        "evidenceSnippet": label,
+                        "evidenceLine": None,
+                        "confidence": "high",
+                        "source": "live_github_scan",
+                    },
+                )
+                break
+
+    # ── Check 16: wildcard / floating dependency versions (JSON-parsed) ──
+    if has_package_json and not pkg_parse_failed:
+        try:
+            pkg_obj = json.loads(file_map["package.json"])
+        except Exception:
+            pkg_obj = {}
+        floating = []
+        if isinstance(pkg_obj, dict):
+            for section in ("dependencies", "devDependencies", "peerDependencies", "optionalDependencies"):
+                deps = pkg_obj.get(section)
+                if isinstance(deps, dict):
+                    for name, spec in deps.items():
+                        if isinstance(spec, str) and spec.strip() in {"*", "latest", "x", "X", ""}:
+                            floating.append(name)
+        if floating:
+            fb.add(
+                category="Dependency Risk", severity="medium", file="package.json",
+                title="Wildcard dependency version in package.json",
+                what=f"Dependencies with floating versions: {', '.join(sorted(floating)[:8])}.",
+                why="Floating versions let a compromised or breaking upstream release enter builds without review.",
+                how="Pin exact versions (or tight ranges) and commit the lockfile.",
+                fix_plan=[
+                    "Pin each floating dependency to a reviewed version",
+                    "Regenerate and commit the lockfile",
+                    "Re-run the scan",
+                ],
+                evidence={
+                    "ruleId": "DEP_WILDCARD",
+                    "evidenceType": "config_check",
+                    "evidenceFile": "package.json",
+                    "evidenceSnippet": f"floating: {', '.join(sorted(floating)[:8])}",
+                    "evidenceLine": None,
+                    "confidence": "high",
+                    "source": "live_github_scan",
+                },
+            )
+
+    # ── Check 17: non-GitHub CI danger patterns (provider CI files) ──
+    _CI_FILES = {
+        ".gitlab-ci.yml": "GitLab CI", ".gitlab-ci.yaml": "GitLab CI",
+        "bitbucket-pipelines.yml": "Bitbucket Pipelines",
+        "azure-pipelines.yml": "Azure Pipelines", "azure-pipelines.yaml": "Azure Pipelines",
+        ".circleci/config.yml": "CircleCI", "Jenkinsfile": "Jenkins",
+    }
+    for path, content in file_map.items():
+        ci_name = _CI_FILES.get(path)
+        if not ci_name:
+            continue
+        if re.search(r"(?i)\b(?:echo|printenv|env)\b[^\n]*\$(?:\{)?[A-Z_]*(?:TOKEN|SECRET|PASSWORD|KEY)", content):
+            fb.add(
+                category="Secrets Exposure", severity="high", file=path,
+                title=f"{ci_name} may print secrets to build logs",
+                what=f"{path} appears to echo a secret-bearing variable.",
+                why="CI logs are widely visible; printed secrets are harvested by bots.",
+                how="Remove secret echoing; mask variables and pass secrets via the CI secret store only.",
+                fix_plan=[f"Remove the secret-printing line from {path}", "Rotate any exposed secret", "Re-run the scan"],
+                evidence={
+                    "ruleId": "CI_SECRET_ECHO", "evidenceType": "regex_match",
+                    "evidenceFile": path, "evidenceSnippet": "secret variable echoed in CI",
+                    "evidenceLine": None, "confidence": "medium", "source": "live_github_scan",
+                },
+            )
+
     signals = {
         "has_env_committed": has_env_committed,
         "has_env_example": has_env_example,
@@ -681,6 +945,30 @@ def _derive_status(score, findings):
     if has_high or score < 85:
         return "NEEDS_REVIEW"
     return "SAFE_TO_SHIP"
+
+
+def derive_status_with_coverage(score, findings, coverage: dict | None):
+    """Coverage-honest verdict (audit fix #2).
+
+    A SAFE verdict is only honest when the examination actually covered the
+    repository. Blocking evidence stays blocking (it is real), but a clean
+    result over an empty or truncated examination is INCONCLUSIVE — never
+    SAFE. `coverage` = {files_examined, files_total, truncated}.
+    """
+    status = _derive_status(score, findings)
+    if status == "SHIP_BLOCKED":
+        return status
+    if coverage is None:
+        return status
+    examined = int(coverage.get("files_examined") or 0)
+    total = int(coverage.get("files_total") or 0)
+    truncated = bool(coverage.get("truncated"))
+    if examined == 0:
+        return "INCONCLUSIVE"
+    if truncated or (total > 0 and examined < total):
+        # Partial examination: findings found are real, absence is not proof.
+        return "INCONCLUSIVE" if status == "SAFE_TO_SHIP" else status
+    return status
 
 
 def _derive_gates(signals, findings):
@@ -771,13 +1059,70 @@ def _derive_gates(signals, findings):
 
 # ─── Public API ──────────────────────────────────────────────────────────────
 
-def scan_repo(repo_input: str) -> dict[str, Any]:
+# Full-tree examination caps (audit fix #2). The scan examines every text
+# file in the tree within these bounds and reports coverage honestly;
+# anything beyond the caps makes the verdict INCONCLUSIVE, never SAFE.
+MAX_TREE_FILES = 1500
+MAX_FILE_BYTES = 512_000
+MAX_TOTAL_BYTES = 25_000_000
+_BINARY_EXTENSIONS = {
+    ".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".pdf", ".zip", ".gz",
+    ".tar", ".jar", ".class", ".so", ".dll", ".exe", ".bin", ".woff", ".woff2",
+    ".ttf", ".otf", ".mp3", ".mp4", ".mov", ".pyc", ".o", ".a", ".dylib",
+    ".db", ".sqlite", ".sqlite3", ".parquet", ".npy", ".npz",
+}
+
+
+def _looks_binary(path: str, size: int | None = None) -> bool:
+    lower = path.lower()
+    return any(lower.endswith(ext) for ext in _BINARY_EXTENSIONS)
+
+
+def _fetch_tree(owner: str, repo: str, ref: str, token: str | None = None):
+    """Return (paths_with_sizes, truncated_by_github) via the git trees API."""
+    r = _gh_get(f"{GITHUB_API}/repos/{owner}/{repo}/git/trees/{ref}?recursive=1", token=token)
+    if _is_rate_limited(r):
+        raise GitHubRateLimited()
+    if r.status_code != 200:
+        return None, False
+    try:
+        data = r.json()
+    except ValueError:
+        return None, False
+    entries = []
+    for item in data.get("tree") or []:
+        if item.get("type") == "blob":
+            entries.append((item.get("path", ""), item.get("size") or 0))
+    return entries, bool(data.get("truncated"))
+
+
+def _fetch_head(owner: str, repo: str, branch: str, token: str | None = None):
+    """Best-effort HEAD commit identity for provenance (sha, timestamp)."""
+    try:
+        r = _gh_get(f"{GITHUB_API}/repos/{owner}/{repo}/branches/{branch}", token=token)
+    except requests.RequestException:
+        return None, None
+    if r.status_code != 200:
+        return None, None
+    try:
+        data = r.json()
+    except ValueError:
+        return None, None
+    commit = data.get("commit") or {}
+    sha = commit.get("sha")
+    timestamp = ((commit.get("commit") or {}).get("committer") or {}).get("date")
+    return sha, timestamp
+
+
+def scan_repo(repo_input: str, token: str | None = None) -> dict[str, Any]:
     owner, repo, err = normalize_repo(repo_input)
     if err:
-        return {"ok": False, "error": "INVALID_INPUT", "message": err}
+        code = "HOST_MISMATCH" if err.startswith("HOST_MISMATCH") else "INVALID_INPUT"
+        return {"ok": False, "error": code, "message": err}
 
+    effective_token = token or _GITHUB_TOKEN
     try:
-        meta_r = _gh_get(f"{GITHUB_API}/repos/{owner}/{repo}")
+        meta_r = _gh_get(f"{GITHUB_API}/repos/{owner}/{repo}", token=effective_token)
     except requests.RequestException:
         return {"ok": False, "error": "NETWORK_ERROR",
                 "message": "Could not reach GitHub. Try again or use the sample scan."}
@@ -816,55 +1161,98 @@ def scan_repo(repo_input: str) -> dict[str, Any]:
     except ValueError:
         return {"ok": False, "error": "GITHUB_ERROR", "message": "GitHub response was not JSON."}
 
-    if meta.get("private"):
+    if meta.get("private") and not effective_token:
         return {
             "ok": False,
-            "error": "REPO_NOT_PUBLIC_OR_INACCESSIBLE",
-            "message": "RepoGuard can scan public repos without login. This repo appears private, inaccessible, or requires authentication.",
+            "error": "REPOSITORY_ACCESS_REQUIRED",
+            "message": (
+                "This repository is private. RepoGuard can scan it as soon as access "
+                "is granted by any rung: resubmit with a per-request GitHub token "
+                "(fine-grained, read-only, this repo only), a GitHub App installation "
+                "token, a generic HTTPS git URL the token can clone, or a zip/tarball "
+                "archive of the repository."
+            ),
+            "unlock": [
+                "per-request GitHub token (read-only, single-repo scope preferred)",
+                "GitHub App installation token for an app installed on this repo",
+                "zip/tarball archive upload of the repository contents",
+            ],
         }
 
     default_branch = meta.get("default_branch") or "main"
+    head_sha, head_timestamp = _fetch_head(owner, repo, default_branch, token=effective_token)
 
     file_map: dict[str, str] = {}
     files_seen: list[str] = []
     wf_paths: list[str] = []
+    coverage = {"files_examined": 0, "files_total": 0, "truncated": False,
+                "skipped_binary": 0, "skipped_oversize": 0, "fetch_failed": 0}
 
-    # Fetch core files in parallel. Each request still has TIMEOUT (8s) so a
-    # single hung path can't stall the whole scan; bounded concurrency keeps
-    # us well under GitHub's per-IP burst budget.
+    # Full-tree examination (audit fix #2): enumerate the recursive git tree
+    # and examine every text file within explicit caps. Core/config/CI files
+    # are fetched first so a truncated examination still sees the highest-
+    # signal paths — and truncation yields INCONCLUSIVE, never SAFE.
     try:
+        tree_entries, tree_truncated = _fetch_tree(owner, repo, default_branch, token=effective_token)
+        if tree_entries is None:
+            # Tree API unavailable: fall back to core+workflow paths, marked
+            # truncated so the verdict cannot claim SAFE on partial sight.
+            tree_entries = [(p, 0) for p in CORE_FILES]
+            tree_truncated = True
+            wf_paths = _list_workflows(owner, repo, default_branch)
+            tree_entries += [(p, 0) for p in wf_paths]
+
+        coverage["files_total"] = len(tree_entries)
+        coverage["truncated"] = tree_truncated
+
+        def _priority(entry):
+            path = entry[0]
+            if path in CORE_FILES or path.startswith(".github/workflows/"):
+                return 0
+            if "/" not in path:
+                return 1
+            return 2
+
+        ordered = sorted(tree_entries, key=_priority)
+        to_fetch: list[str] = []
+        total_bytes = 0
+        for path, size in ordered:
+            if _looks_binary(path, size):
+                coverage["skipped_binary"] += 1
+                continue
+            if size and size > MAX_FILE_BYTES:
+                coverage["skipped_oversize"] += 1
+                coverage["truncated"] = True
+                continue
+            if len(to_fetch) >= MAX_TREE_FILES or total_bytes + (size or 0) > MAX_TOTAL_BYTES:
+                coverage["truncated"] = True
+                continue
+            to_fetch.append(path)
+            total_bytes += size or 0
+
         rate_limited = False
         with ThreadPoolExecutor(max_workers=8) as pool:
             results = list(pool.map(
-                lambda p: (p, _safe_fetch(owner, repo, p, default_branch)),
-                CORE_FILES,
+                lambda p: (p, _safe_fetch(owner, repo, p, default_branch, token=effective_token)),
+                to_fetch,
             ))
         for path, outcome in results:
             if outcome == "RATE_LIMIT":
                 rate_limited = True
                 break
             if outcome is not None:
+                if "\x00" in outcome[:4096]:
+                    coverage["skipped_binary"] += 1
+                    continue
                 file_map[path] = outcome  # type: ignore[assignment]
                 files_seen.append(path)
+            else:
+                coverage["fetch_failed"] += 1
+                coverage["truncated"] = True
 
         if rate_limited:
             raise GitHubRateLimited()
-
-        # Workflow listing is one extra request; do it serially since we need
-        # the list before we can fan out the per-file fetches.
-        wf_paths = _list_workflows(owner, repo, default_branch)
-        if wf_paths:
-            with ThreadPoolExecutor(max_workers=8) as pool:
-                wf_results = list(pool.map(
-                    lambda p: (p, _safe_fetch(owner, repo, p, default_branch)),
-                    wf_paths,
-                ))
-            for path, outcome in wf_results:
-                if outcome == "RATE_LIMIT":
-                    raise GitHubRateLimited()
-                if outcome is not None:
-                    file_map[path] = outcome  # type: ignore[assignment]
-                    files_seen.append(path)
+        coverage["files_examined"] = len(files_seen)
     except GitHubRateLimited:
         return {
             "ok": False,
@@ -877,15 +1265,16 @@ def scan_repo(repo_input: str) -> dict[str, Any]:
 
     findings, signals = _run_checks(file_map)
     score = _calc_score(findings)
-    status = _derive_status(score, findings)
+    status = derive_status_with_coverage(score, findings, coverage)
     gates = _derive_gates(signals, findings)
 
-    files_attempted = len(CORE_FILES) + len(wf_paths)
-    files_unavailable = max(0, files_attempted - len(files_seen))
+    files_unavailable = max(0, coverage["files_total"] - len(files_seen))
 
     return {
         "ok": True,
+        "provider": "github",
         "repo": {
+            "provider": "github",
             "owner": owner,
             "name": repo,
             "fullName": f"{owner}/{repo}",
@@ -895,9 +1284,13 @@ def scan_repo(repo_input: str) -> dict[str, Any]:
             "language": meta.get("language"),
             "description": meta.get("description"),
         },
+        "commitSha": head_sha,
+        "commitTimestamp": head_timestamp,
         "scanTime": datetime.now(timezone.utc).isoformat(),
         "filesScanned": files_seen,
         "filesUnavailable": files_unavailable,
+        "coverage": coverage,
+        "visibility": "private" if meta.get("private") else "public",
         "rulesExecuted": RULES_EXECUTED,
         "findings": findings,
         "score": score,
