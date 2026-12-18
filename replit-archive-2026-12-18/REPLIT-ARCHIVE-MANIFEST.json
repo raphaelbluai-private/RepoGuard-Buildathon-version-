@@ -1,0 +1,1370 @@
+{
+ "project": "Repo-Guard",
+ "slug": "repo-guard",
+ "source": "Replit zip export 2026-12-18",
+ "zip_file": "browser-download-20261218T165737.317151433Z-17-Repo-Guard.zip",
+ "zip_sha256": "c4bbbb3b9cf179199c81d02e808cefc38b3d7ea8253d35aab12d3604b2275782",
+ "candidate_files": 226,
+ "candidate_bytes": 4718584,
+ "quarantined_files": 1041,
+ "quarantined_bytes": 283028579,
+ "note": "UTF-8 source snapshot. Quarantined items (.git internals, caches/build outputs, databases, nested archives, binaries/media, secret-risk files) retained locally under quarantine manifest, not pushed. Original zip retained with SHA-256 above.",
+ "files": [
+  {
+   "path": "replit-archive-2026-12-18/.gitattributes",
+   "source_path": ".gitattributes",
+   "size": 110,
+   "sha256": "13e21141cf14732635063e61c06de59e3e9ad36400593c6909d0f71f78f5379e"
+  },
+  {
+   "path": "replit-archive-2026-12-18/.github/workflows/ci.yml",
+   "source_path": ".github/workflows/ci.yml",
+   "size": 1222,
+   "sha256": "a5f43614fa77b043e78acb9511813c413203f1381aa293c06116e7a63b1c6f9e"
+  },
+  {
+   "path": "replit-archive-2026-12-18/.github/workflows/release.yml",
+   "source_path": ".github/workflows/release.yml",
+   "size": 3699,
+   "sha256": "6f80a8e9af0578bc5095d903fb3b286cf7ae511e41bb967d60bf1473fc7910e0"
+  },
+  {
+   "path": "replit-archive-2026-12-18/.gitignore",
+   "source_path": ".gitignore",
+   "size": 77,
+   "sha256": "1f28d510b89b937beaa681ce0dd051542d0ca709fb929d67e387778e769fccff"
+  },
+  {
+   "path": "replit-archive-2026-12-18/.replit",
+   "source_path": ".replit",
+   "size": 1177,
+   "sha256": "20f5f1d51ceb60f72ad740c9e492813c35a7b92c6387cf2bfce50f303cdbb504"
+  },
+  {
+   "path": "replit-archive-2026-12-18/.replitignore",
+   "source_path": ".replitignore",
+   "size": 201,
+   "sha256": "44e7ee407200c8a55f3ea30b8f48803562c799d1b481c8d1559fc98c467303b8"
+  },
+  {
+   "path": "replit-archive-2026-12-18/CHANGELOG.md",
+   "source_path": "CHANGELOG.md",
+   "size": 192,
+   "sha256": "0e6d680faa0f9905192ac9dfcd9e865fdcd6582c0b16356b80798abf4a21116a"
+  },
+  {
+   "path": "replit-archive-2026-12-18/README.md",
+   "source_path": "README.md",
+   "size": 7888,
+   "sha256": "2708d02dab62c6aa35c456d35e17c80d16088bd6c8992e8324dbdc6b95057f51"
+  },
+  {
+   "path": "replit-archive-2026-12-18/VERSION",
+   "source_path": "VERSION",
+   "size": 6,
+   "sha256": "e9dd8507f4bf0c6f42458e41aea833ad0bd3f6127272335eee9bf4d58541ed67"
+  },
+  {
+   "path": "replit-archive-2026-12-18/artifacts/repoguard/.replit-artifact/artifact.toml",
+   "source_path": "artifacts/repoguard/.replit-artifact/artifact.toml",
+   "size": 544,
+   "sha256": "199136d2a7a244156edeb3362483f610aa4752fbbb25fa47e549d3239cfd60ac"
+  },
+  {
+   "path": "replit-archive-2026-12-18/artifacts/repoguard/components.json",
+   "source_path": "artifacts/repoguard/components.json",
+   "size": 434,
+   "sha256": "3a5d5af62f05e6e3de6c5085f31ed4f49273d57cfeae4d69d00a2568c91f54f9"
+  },
+  {
+   "path": "replit-archive-2026-12-18/artifacts/repoguard/index.html",
+   "source_path": "artifacts/repoguard/index.html",
+   "size": 631,
+   "sha256": "2459d8d7fc8ed1ac5c7f42d797cb126916339333b4b0958b0a631c393aeef6ff"
+  },
+  {
+   "path": "replit-archive-2026-12-18/artifacts/repoguard/package.json",
+   "source_path": "artifacts/repoguard/package.json",
+   "size": 853,
+   "sha256": "1b31707b62bc25f74aea7aaf016c127a434d2bdf78f6f3fa520d5510b36a377b"
+  },
+  {
+   "path": "replit-archive-2026-12-18/artifacts/repoguard/public/favicon.svg",
+   "source_path": "artifacts/repoguard/public/favicon.svg",
+   "size": 163,
+   "sha256": "8ffbde9092b1fa4de97c9481b76f518b131268c82e7c555041925225b1dab6e0"
+  },
+  {
+   "path": "replit-archive-2026-12-18/artifacts/repoguard/src/App.tsx",
+   "source_path": "artifacts/repoguard/src/App.tsx",
+   "size": 77958,
+   "sha256": "b493e294493ccbcafdc9c898bf66446be1b7b446f89f9e0ddecb6c71ba9df369"
+  },
+  {
+   "path": "replit-archive-2026-12-18/artifacts/repoguard/src/components/ExtensionGuardPanel.tsx",
+   "source_path": "artifacts/repoguard/src/components/ExtensionGuardPanel.tsx",
+   "size": 10899,
+   "sha256": "4aa25cb96ab8e9ee9fb02f0e6a72df5a49ff3c7090b23eb8635b2c8889a31acc"
+  },
+  {
+   "path": "replit-archive-2026-12-18/artifacts/repoguard/src/components/RepoGuardCore.tsx",
+   "source_path": "artifacts/repoguard/src/components/RepoGuardCore.tsx",
+   "size": 4798,
+   "sha256": "711524fd479bc1a61110d5cef5b16a833ba3a6c8aca841517baf473b646fe1b9"
+  },
+  {
+   "path": "replit-archive-2026-12-18/artifacts/repoguard/src/components/RepositorySourcePicker.tsx",
+   "source_path": "artifacts/repoguard/src/components/RepositorySourcePicker.tsx",
+   "size": 11583,
+   "sha256": "b8be52c280d81d2699b886ba02fc023c58762e4edaee32391149016a9306b857"
+  },
+  {
+   "path": "replit-archive-2026-12-18/artifacts/repoguard/src/components/WarRoom.tsx",
+   "source_path": "artifacts/repoguard/src/components/WarRoom.tsx",
+   "size": 93212,
+   "sha256": "b6a6f007e8fec15054094cce69e4d0094f2719ee4e4402d9d969b6a7f7b4276e"
+  },
+  {
+   "path": "replit-archive-2026-12-18/artifacts/repoguard/src/components/WarRoomFeed.tsx",
+   "source_path": "artifacts/repoguard/src/components/WarRoomFeed.tsx",
+   "size": 9198,
+   "sha256": "1f32a88c36dccd30bcf84cba5283967cec2359be57647027d139c916c462eb2a"
+  },
+  {
+   "path": "replit-archive-2026-12-18/artifacts/repoguard/src/components/ui/accordion.tsx",
+   "source_path": "artifacts/repoguard/src/components/ui/accordion.tsx",
+   "size": 2001,
+   "sha256": "dcbfb3243a26096fc3e5f54039ccb5c4c23d9bb79a4d5846b4be75bf912f07d9"
+  },
+  {
+   "path": "replit-archive-2026-12-18/artifacts/repoguard/src/components/ui/alert-dialog.tsx",
+   "source_path": "artifacts/repoguard/src/components/ui/alert-dialog.tsx",
+   "size": 4419,
+   "sha256": "311bede35f785d7b1ecd7398986757e26409d1049352a94ccf83586b8603c92d"
+  },
+  {
+   "path": "replit-archive-2026-12-18/artifacts/repoguard/src/components/ui/alert.tsx",
+   "source_path": "artifacts/repoguard/src/components/ui/alert.tsx",
+   "size": 1598,
+   "sha256": "5950ac01377e7eedc94b00eb3fee678745e4cc1a72b5343867f0733d07db6660"
+  },
+  {
+   "path": "replit-archive-2026-12-18/artifacts/repoguard/src/components/ui/aspect-ratio.tsx",
+   "source_path": "artifacts/repoguard/src/components/ui/aspect-ratio.tsx",
+   "size": 140,
+   "sha256": "08b0aa0b05efc573c7d63363c03e83d4b101bfeb54140764e96ddea30659cfcc"
+  },
+  {
+   "path": "replit-archive-2026-12-18/artifacts/repoguard/src/components/ui/avatar.tsx",
+   "source_path": "artifacts/repoguard/src/components/ui/avatar.tsx",
+   "size": 1419,
+   "sha256": "e78b35ed76c67d8ff50603fbe0dfa4fe600097bd860d89e65beea3e16683dad8"
+  },
+  {
+   "path": "replit-archive-2026-12-18/artifacts/repoguard/src/components/ui/badge.tsx",
+   "source_path": "artifacts/repoguard/src/components/ui/badge.tsx",
+   "size": 1522,
+   "sha256": "3c339f439797dba9b3872a9d89db42420ffd900504b4e0b27e9dad51e87bc41c"
+  },
+  {
+   "path": "replit-archive-2026-12-18/artifacts/repoguard/src/components/ui/breadcrumb.tsx",
+   "source_path": "artifacts/repoguard/src/components/ui/breadcrumb.tsx",
+   "size": 2712,
+   "sha256": "c3d3dcb0d82fc5e91d8830bac7fead905686fe876f1f42c3ed872bb0a6b6584e"
+  },
+  {
+   "path": "replit-archive-2026-12-18/artifacts/repoguard/src/components/ui/button-group.tsx",
+   "source_path": "artifacts/repoguard/src/components/ui/button-group.tsx",
+   "size": 2209,
+   "sha256": "e3716d270e9ef6457b5cd29464ae00194abc8093c08ebf726c9204d7a69231d9"
+  },
+  {
+   "path": "replit-archive-2026-12-18/artifacts/repoguard/src/components/ui/button.tsx",
+   "source_path": "artifacts/repoguard/src/components/ui/button.tsx",
+   "size": 2356,
+   "sha256": "9a9edf4fda319623ee228d5cb26ac31dd008dcfd5c57dbafe3b7d768e59e50ca"
+  },
+  {
+   "path": "replit-archive-2026-12-18/artifacts/repoguard/src/components/ui/calendar.tsx",
+   "source_path": "artifacts/repoguard/src/components/ui/calendar.tsx",
+   "size": 7569,
+   "sha256": "787a19c855cf2b826942d25440b63150c45094154c6a40e95abdb4109298b8b4"
+  },
+  {
+   "path": "replit-archive-2026-12-18/artifacts/repoguard/src/components/ui/card.tsx",
+   "source_path": "artifacts/repoguard/src/components/ui/card.tsx",
+   "size": 1828,
+   "sha256": "525c4bb2c051987be64df0e92e1d90174912b219bf541e24ffbc4a3406de49e8"
+  },
+  {
+   "path": "replit-archive-2026-12-18/artifacts/repoguard/src/components/ui/carousel.tsx",
+   "source_path": "artifacts/repoguard/src/components/ui/carousel.tsx",
+   "size": 6210,
+   "sha256": "5a4ff73c804e86c873382da80c453f1399006326ef042fb984c24162ec86666e"
+  },
+  {
+   "path": "replit-archive-2026-12-18/artifacts/repoguard/src/components/ui/chart.tsx",
+   "source_path": "artifacts/repoguard/src/components/ui/chart.tsx",
+   "size": 10763,
+   "sha256": "b40d1236f168c746b228adec6bc4e9d196ea362a7910878f161d3c359a013b89"
+  },
+  {
+   "path": "replit-archive-2026-12-18/artifacts/repoguard/src/components/ui/checkbox.tsx",
+   "source_path": "artifacts/repoguard/src/components/ui/checkbox.tsx",
+   "size": 1031,
+   "sha256": "ac389a574651c8bedffc10f80674c5fc2f02ab81291a5f4ad9c587d1f775fdce"
+  },
+  {
+   "path": "replit-archive-2026-12-18/artifacts/repoguard/src/components/ui/collapsible.tsx",
+   "source_path": "artifacts/repoguard/src/components/ui/collapsible.tsx",
+   "size": 329,
+   "sha256": "f4cdd104de29928bfcd40b865c7d08eed9157a537fbb8b5e6d0921f02b63cc04"
+  },
+  {
+   "path": "replit-archive-2026-12-18/artifacts/repoguard/src/components/ui/command.tsx",
+   "source_path": "artifacts/repoguard/src/components/ui/command.tsx",
+   "size": 4887,
+   "sha256": "5a57ebc119f2357b097098d22865d45de8fda623ee88fe98b99999838c13633b"
+  },
+  {
+   "path": "replit-archive-2026-12-18/artifacts/repoguard/src/components/ui/context-menu.tsx",
+   "source_path": "artifacts/repoguard/src/components/ui/context-menu.tsx",
+   "size": 7406,
+   "sha256": "5369fc82c51df067aec2934f5e711aaf9e3f745ed7baadd7ba4b77397dee2a1b"
+  },
+  {
+   "path": "replit-archive-2026-12-18/artifacts/repoguard/src/components/ui/dialog.tsx",
+   "source_path": "artifacts/repoguard/src/components/ui/dialog.tsx",
+   "size": 3835,
+   "sha256": "f9c982ed8114c253c6ca738043d3f455e89c6d65569e90c9415776d6b4d6be14"
+  },
+  {
+   "path": "replit-archive-2026-12-18/artifacts/repoguard/src/components/ui/drawer.tsx",
+   "source_path": "artifacts/repoguard/src/components/ui/drawer.tsx",
+   "size": 3007,
+   "sha256": "47ff6248307a4ac09bf7e00181a2a29f9f846691092e04cad03e15d749bc249b"
+  },
+  {
+   "path": "replit-archive-2026-12-18/artifacts/repoguard/src/components/ui/dropdown-menu.tsx",
+   "source_path": "artifacts/repoguard/src/components/ui/dropdown-menu.tsx",
+   "size": 7606,
+   "sha256": "dc109123ecd59af01d07aa9f3a8e8a7085bd3f337388c5369799ab1ce6c2d45f"
+  },
+  {
+   "path": "replit-archive-2026-12-18/artifacts/repoguard/src/components/ui/empty.tsx",
+   "source_path": "artifacts/repoguard/src/components/ui/empty.tsx",
+   "size": 2396,
+   "sha256": "9f975582a0290dbc7ce6efa3b36b376a4c3f07863026c3b74c1e73cb0023acb8"
+  },
+  {
+   "path": "replit-archive-2026-12-18/artifacts/repoguard/src/components/ui/field.tsx",
+   "source_path": "artifacts/repoguard/src/components/ui/field.tsx",
+   "size": 6044,
+   "sha256": "e463611ab049c5e9b1c61691d239e05970ead7b577a191b3f80aa6f8ffccada9"
+  },
+  {
+   "path": "replit-archive-2026-12-18/artifacts/repoguard/src/components/ui/form.tsx",
+   "source_path": "artifacts/repoguard/src/components/ui/form.tsx",
+   "size": 4175,
+   "sha256": "d50adf86568f76246f0f319c9e1e858627475563f6c1e38f5df7d4ee23958559"
+  },
+  {
+   "path": "replit-archive-2026-12-18/artifacts/repoguard/src/components/ui/hover-card.tsx",
+   "source_path": "artifacts/repoguard/src/components/ui/hover-card.tsx",
+   "size": 1237,
+   "sha256": "00f9086b1412843e04e01d31d2fab00a25d65d789d1a382e41f01b1f3c167c3b"
+  },
+  {
+   "path": "replit-archive-2026-12-18/artifacts/repoguard/src/components/ui/input-group.tsx",
+   "source_path": "artifacts/repoguard/src/components/ui/input-group.tsx",
+   "size": 4971,
+   "sha256": "e9dad28bc940ca29714312d6c75d83bfe63f0cf7f9a384d2a2969a00a1d79700"
+  },
+  {
+   "path": "replit-archive-2026-12-18/artifacts/repoguard/src/components/ui/input-otp.tsx",
+   "source_path": "artifacts/repoguard/src/components/ui/input-otp.tsx",
+   "size": 2143,
+   "sha256": "7c4799e3597f2780c09a39a1391b921fa16eaedd0476457492af734f58e2ec98"
+  },
+  {
+   "path": "replit-archive-2026-12-18/artifacts/repoguard/src/components/ui/input.tsx",
+   "source_path": "artifacts/repoguard/src/components/ui/input.tsx",
+   "size": 768,
+   "sha256": "6299a6a387dc55e528aec4342deaea0b83f1ea3a365c135a31a18ee55334f441"
+  },
+  {
+   "path": "replit-archive-2026-12-18/artifacts/repoguard/src/components/ui/item.tsx",
+   "source_path": "artifacts/repoguard/src/components/ui/item.tsx",
+   "size": 4494,
+   "sha256": "90983640aa7cfef8217422347d8e14825cf55137c76369decacf440767f03188"
+  },
+  {
+   "path": "replit-archive-2026-12-18/artifacts/repoguard/src/components/ui/kbd.tsx",
+   "source_path": "artifacts/repoguard/src/components/ui/kbd.tsx",
+   "size": 862,
+   "sha256": "0c025e7736d435f563bfb44105e562629672799eb1f35cbf194148d06cd1a9f7"
+  },
+  {
+   "path": "replit-archive-2026-12-18/artifacts/repoguard/src/components/ui/label.tsx",
+   "source_path": "artifacts/repoguard/src/components/ui/label.tsx",
+   "size": 724,
+   "sha256": "2eac8fbb04002c42b0fbc4062d20d131e421796eaf65c37d2049e29e42ecbc5a"
+  },
+  {
+   "path": "replit-archive-2026-12-18/artifacts/repoguard/src/components/ui/menubar.tsx",
+   "source_path": "artifacts/repoguard/src/components/ui/menubar.tsx",
+   "size": 8608,
+   "sha256": "def61eb2c47c9ec319423471f4ca20045e99549958211cacf832e4ede769e484"
+  },
+  {
+   "path": "replit-archive-2026-12-18/artifacts/repoguard/src/components/ui/navigation-menu.tsx",
+   "source_path": "artifacts/repoguard/src/components/ui/navigation-menu.tsx",
+   "size": 5124,
+   "sha256": "a06d96a582ac207ffcd38445d773c05e841d646efb185b5e9b65f73e5bd388c7"
+  },
+  {
+   "path": "replit-archive-2026-12-18/artifacts/repoguard/src/components/ui/pagination.tsx",
+   "source_path": "artifacts/repoguard/src/components/ui/pagination.tsx",
+   "size": 2751,
+   "sha256": "9506dbd19ddd0c2810d1c9668a3f01606e39d9bf33ddc43329523c03bf629012"
+  },
+  {
+   "path": "replit-archive-2026-12-18/artifacts/repoguard/src/components/ui/popover.tsx",
+   "source_path": "artifacts/repoguard/src/components/ui/popover.tsx",
+   "size": 1342,
+   "sha256": "04cf38bf94abd3fe1b51e90227e6e235ca74776f6fc6af718bfc149e7424f582"
+  },
+  {
+   "path": "replit-archive-2026-12-18/artifacts/repoguard/src/components/ui/progress.tsx",
+   "source_path": "artifacts/repoguard/src/components/ui/progress.tsx",
+   "size": 792,
+   "sha256": "6b3b4b69a1cb361076174892e9a96e1a09020307616965ef89f2f7e2495b57a9"
+  },
+  {
+   "path": "replit-archive-2026-12-18/artifacts/repoguard/src/components/ui/radio-group.tsx",
+   "source_path": "artifacts/repoguard/src/components/ui/radio-group.tsx",
+   "size": 1410,
+   "sha256": "9ba7808b7404cdf2159c81883a39290033bc4308f2978eb80797c92b87421301"
+  },
+  {
+   "path": "replit-archive-2026-12-18/artifacts/repoguard/src/components/ui/resizable.tsx",
+   "source_path": "artifacts/repoguard/src/components/ui/resizable.tsx",
+   "size": 1723,
+   "sha256": "70d1e35a5fb0897af7063cdd841d8ed636e1c332ef7ea6469f0f175a5a93dddf"
+  },
+  {
+   "path": "replit-archive-2026-12-18/artifacts/repoguard/src/components/ui/scroll-area.tsx",
+   "source_path": "artifacts/repoguard/src/components/ui/scroll-area.tsx",
+   "size": 1642,
+   "sha256": "d7d02600effca55d0dcadce8c09c97ebddda3a19c5fa1d52dc9f6f727b26c6b1"
+  },
+  {
+   "path": "replit-archive-2026-12-18/artifacts/repoguard/src/components/ui/select.tsx",
+   "source_path": "artifacts/repoguard/src/components/ui/select.tsx",
+   "size": 5745,
+   "sha256": "3d93ae07a8f3fe121ba60f4439e26bd7859f247eb8bfcafcf4b4a8a069888eec"
+  },
+  {
+   "path": "replit-archive-2026-12-18/artifacts/repoguard/src/components/ui/separator.tsx",
+   "source_path": "artifacts/repoguard/src/components/ui/separator.tsx",
+   "size": 756,
+   "sha256": "c956c4cca4b8442fa9314d6079b9f975e1ee39d5804aaf2966990f6258ac342a"
+  },
+  {
+   "path": "replit-archive-2026-12-18/artifacts/repoguard/src/components/ui/sheet.tsx",
+   "source_path": "artifacts/repoguard/src/components/ui/sheet.tsx",
+   "size": 4280,
+   "sha256": "363f8e06aa5b53c6475f445117f60fa9294be79e9e4f1f5bf70886800188124e"
+  },
+  {
+   "path": "replit-archive-2026-12-18/artifacts/repoguard/src/components/ui/sidebar.tsx",
+   "source_path": "artifacts/repoguard/src/components/ui/sidebar.tsx",
+   "size": 21846,
+   "sha256": "b023ff6245be1930e152a18c6aaa2b6dd1a11df7b05fcf41bbe483968bfb1c39"
+  },
+  {
+   "path": "replit-archive-2026-12-18/artifacts/repoguard/src/components/ui/skeleton.tsx",
+   "source_path": "artifacts/repoguard/src/components/ui/skeleton.tsx",
+   "size": 266,
+   "sha256": "87608e7cc815ad3d88e0b9de6c402bb37b58ea1b38636cf69709da1baff6e334"
+  },
+  {
+   "path": "replit-archive-2026-12-18/artifacts/repoguard/src/components/ui/slider.tsx",
+   "source_path": "artifacts/repoguard/src/components/ui/slider.tsx",
+   "size": 1037,
+   "sha256": "234e38fef59169bd02d8f5b56ca02e5ec13a0bd6846c328927b924e1299f7fb0"
+  },
+  {
+   "path": "replit-archive-2026-12-18/artifacts/repoguard/src/components/ui/sonner.tsx",
+   "source_path": "artifacts/repoguard/src/components/ui/sonner.tsx",
+   "size": 894,
+   "sha256": "771ab8637d27384c3ed030ba3be01a07b90c791c294eae06646250f8e81bc49e"
+  },
+  {
+   "path": "replit-archive-2026-12-18/artifacts/repoguard/src/components/ui/spinner.tsx",
+   "source_path": "artifacts/repoguard/src/components/ui/spinner.tsx",
+   "size": 331,
+   "sha256": "3e6e6e8d37fb4069f8e43e55318f8db06fbc36e6c8be0096da3c9337c1c798b9"
+  },
+  {
+   "path": "replit-archive-2026-12-18/artifacts/repoguard/src/components/ui/switch.tsx",
+   "source_path": "artifacts/repoguard/src/components/ui/switch.tsx",
+   "size": 1148,
+   "sha256": "ba5867cd3145af1290edd80bb56d4b6d61c6331aa8ef96ae0b85487f4499feaf"
+  },
+  {
+   "path": "replit-archive-2026-12-18/artifacts/repoguard/src/components/ui/table.tsx",
+   "source_path": "artifacts/repoguard/src/components/ui/table.tsx",
+   "size": 2859,
+   "sha256": "a4a6972c2d47d465d7f02c1dc4a6cbfeda7a97e46479c1b0cebdaf26bf9b497a"
+  },
+  {
+   "path": "replit-archive-2026-12-18/artifacts/repoguard/src/components/ui/tabs.tsx",
+   "source_path": "artifacts/repoguard/src/components/ui/tabs.tsx",
+   "size": 1877,
+   "sha256": "6f74706bc6b53f9e4bcebb5e7ab8743b616aef181edc7758b8ee905f9b2fdcd7"
+  },
+  {
+   "path": "replit-archive-2026-12-18/artifacts/repoguard/src/components/ui/textarea.tsx",
+   "source_path": "artifacts/repoguard/src/components/ui/textarea.tsx",
+   "size": 649,
+   "sha256": "ec7c92aaed80f6923a7caa4bfe4eead395b50a7001504fd7fbb0b9381804dae9"
+  },
+  {
+   "path": "replit-archive-2026-12-18/artifacts/repoguard/src/components/ui/toast.tsx",
+   "source_path": "artifacts/repoguard/src/components/ui/toast.tsx",
+   "size": 4845,
+   "sha256": "99f9f4a3e897f71d89b01c6772b2f5db51b888cecb2c8214fb2c2dbb2b3e6356"
+  },
+  {
+   "path": "replit-archive-2026-12-18/artifacts/repoguard/src/components/ui/toaster.tsx",
+   "source_path": "artifacts/repoguard/src/components/ui/toaster.tsx",
+   "size": 772,
+   "sha256": "1348f1a1f9820e2f1394b93cecc156a7e22f03636ab9270753985549aae2be74"
+  },
+  {
+   "path": "replit-archive-2026-12-18/artifacts/repoguard/src/components/ui/toggle-group.tsx",
+   "source_path": "artifacts/repoguard/src/components/ui/toggle-group.tsx",
+   "size": 1753,
+   "sha256": "dba95ead40d163af6959198ded9853a2cc9282b2cb534980f99937a65edf4e2d"
+  },
+  {
+   "path": "replit-archive-2026-12-18/artifacts/repoguard/src/components/ui/toggle.tsx",
+   "source_path": "artifacts/repoguard/src/components/ui/toggle.tsx",
+   "size": 1486,
+   "sha256": "955fa1bb97505b7a8bba3f7cff1991035a9afa0e1113f5d598147e6369dbf44b"
+  },
+  {
+   "path": "replit-archive-2026-12-18/artifacts/repoguard/src/components/ui/tooltip.tsx",
+   "source_path": "artifacts/repoguard/src/components/ui/tooltip.tsx",
+   "size": 1267,
+   "sha256": "ce6afa34fb9dae51053a863b4c3f7c6e55f3da23b00149f31a8e4402bc963be0"
+  },
+  {
+   "path": "replit-archive-2026-12-18/artifacts/repoguard/src/data/warRoomData.ts",
+   "source_path": "artifacts/repoguard/src/data/warRoomData.ts",
+   "size": 12528,
+   "sha256": "ce1b89f76d8548bfbcf7f09fdb45e693c19f2b8a41e793d410681bc631026251"
+  },
+  {
+   "path": "replit-archive-2026-12-18/artifacts/repoguard/src/hooks/use-mobile.tsx",
+   "source_path": "artifacts/repoguard/src/hooks/use-mobile.tsx",
+   "size": 565,
+   "sha256": "ad0936f84f1df79d3697bfbff9c18f8ad58431c1cbaf2359c6a853b0fcc9f28b"
+  },
+  {
+   "path": "replit-archive-2026-12-18/artifacts/repoguard/src/hooks/use-toast.ts",
+   "source_path": "artifacts/repoguard/src/hooks/use-toast.ts",
+   "size": 3895,
+   "sha256": "5aab0623ee24bddf9420c259a23a06996292e38ea70eccbac2715516f6d01a0b"
+  },
+  {
+   "path": "replit-archive-2026-12-18/artifacts/repoguard/src/index.css",
+   "source_path": "artifacts/repoguard/src/index.css",
+   "size": 3557,
+   "sha256": "5e41c6c0f50f641c82139eb775801c70f6e1a77bc4aedad4d6a58a5dd9ee65cf"
+  },
+  {
+   "path": "replit-archive-2026-12-18/artifacts/repoguard/src/lib/extensionGuard.ts",
+   "source_path": "artifacts/repoguard/src/lib/extensionGuard.ts",
+   "size": 8435,
+   "sha256": "4f29e4ee38ba8a66301b3c37b214df4754a30fadf88c6b4809a8579e108de23b"
+  },
+  {
+   "path": "replit-archive-2026-12-18/artifacts/repoguard/src/lib/utils.ts",
+   "source_path": "artifacts/repoguard/src/lib/utils.ts",
+   "size": 166,
+   "sha256": "7c8c3dfc0cdd370d44932828eb067ef771c8fe7996693221d5d4b90af6d54f2d"
+  },
+  {
+   "path": "replit-archive-2026-12-18/artifacts/repoguard/src/main.tsx",
+   "source_path": "artifacts/repoguard/src/main.tsx",
+   "size": 157,
+   "sha256": "29946f51942fba11605c7595fd82b50b0d7e50148e0194fd356dacbc958f18ec"
+  },
+  {
+   "path": "replit-archive-2026-12-18/artifacts/repoguard/src/pages/not-found.tsx",
+   "source_path": "artifacts/repoguard/src/pages/not-found.tsx",
+   "size": 711,
+   "sha256": "718a41bd05a163d1db32480aba013f5fe754894e656b6542a8e4b302275b172e"
+  },
+  {
+   "path": "replit-archive-2026-12-18/artifacts/repoguard/tsconfig.json",
+   "source_path": "artifacts/repoguard/tsconfig.json",
+   "size": 563,
+   "sha256": "66ed9735a37a9aab67e254c0494c995ae5d65236a8c5f1c0878b395a75d5323b"
+  },
+  {
+   "path": "replit-archive-2026-12-18/artifacts/repoguard/vite.config.ts",
+   "source_path": "artifacts/repoguard/vite.config.ts",
+   "size": 1528,
+   "sha256": "c16b05d45fba5f5bef3f4c66bdbfe6eddc215a5c7921b67866153838e8284895"
+  },
+  {
+   "path": "replit-archive-2026-12-18/attached_assets/Pasted-Critical-Fix-1-lock-the-input-state-Replace-the-current_1777776631803.txt",
+   "source_path": "attached_assets/Pasted-Critical-Fix-1-lock-the-input-state-Replace-the-current_1777776631803.txt",
+   "size": 5233,
+   "sha256": "90b3339cd7de9a23ecb0754d7f0307f797fccd63199dac42d71d26d0c8e6d4c6"
+  },
+  {
+   "path": "replit-archive-2026-12-18/attached_assets/Pasted-RepoGuard-War-Room-ExtensionGuard-v0-2-0-ONLY-Patch-art_1779381378944.txt",
+   "source_path": "attached_assets/Pasted-RepoGuard-War-Room-ExtensionGuard-v0-2-0-ONLY-Patch-art_1779381378944.txt",
+   "size": 6477,
+   "sha256": "96e15250b0699a60239a7d553c3efd524a319d8213d578bbd70294cdc75621b6"
+  },
+  {
+   "path": "replit-archive-2026-12-18/attached_assets/Pasted-Switch-to-Build-mode-We-are-on-buildathon-war-room-This_1777782177914.txt",
+   "source_path": "attached_assets/Pasted-Switch-to-Build-mode-We-are-on-buildathon-war-room-This_1777782177914.txt",
+   "size": 4824,
+   "sha256": "5b5c05b9979fd9c3ebece20a7315a9dbdb78b0bad4ffec0945cd78c5023c348b"
+  },
+  {
+   "path": "replit-archive-2026-12-18/attached_assets/Pasted-Switch-to-Build-mode-We-are-on-buildathon-war-room-This_1777782273638.txt",
+   "source_path": "attached_assets/Pasted-Switch-to-Build-mode-We-are-on-buildathon-war-room-This_1777782273638.txt",
+   "size": 4824,
+   "sha256": "5b5c05b9979fd9c3ebece20a7315a9dbdb78b0bad4ffec0945cd78c5023c348b"
+  },
+  {
+   "path": "replit-archive-2026-12-18/attached_assets/Pasted-Switch-to-RepoGuard-War-Room-ExtensionGuard-v0-2-0-ONLY_1779379053168.txt",
+   "source_path": "attached_assets/Pasted-Switch-to-RepoGuard-War-Room-ExtensionGuard-v0-2-0-ONLY_1779379053168.txt",
+   "size": 3888,
+   "sha256": "99779dbec38dc0256f1b0925760f9b2864b709818fdee7ff951cb4c7b7522c9d"
+  },
+  {
+   "path": "replit-archive-2026-12-18/attached_assets/content-1775666876790.md",
+   "source_path": "attached_assets/content-1775666876790.md",
+   "size": 28,
+   "sha256": "36e82ef71ceaa1c89be9991b88ab4943be13e8d0d5aaa4df9d05584ff9d3f89b"
+  },
+  {
+   "path": "replit-archive-2026-12-18/backend/app.py",
+   "source_path": "backend/app.py",
+   "size": 16731,
+   "sha256": "3b876df2c32f760ff2b656c4df318ad78f7dd302d50adb0f4ccba65f10a88f75"
+  },
+  {
+   "path": "replit-archive-2026-12-18/backend/requirements.txt",
+   "source_path": "backend/requirements.txt",
+   "size": 34,
+   "sha256": "51c54e9c000fab7a884a13c8d3a730bd86a9dff8161e7725961408d59124366e"
+  },
+  {
+   "path": "replit-archive-2026-12-18/backend/run.py",
+   "source_path": "backend/run.py",
+   "size": 131,
+   "sha256": "21074250fc07ccea6fbe69c28369b90c0a27e03bf973c2224f7d735637604780"
+  },
+  {
+   "path": "replit-archive-2026-12-18/backend/scanner.py",
+   "source_path": "backend/scanner.py",
+   "size": 39902,
+   "sha256": "08fb6de8de29ce653328939627e6fe1d30d7ab2d8831afa4dbd4f9094a04fbd0"
+  },
+  {
+   "path": "replit-archive-2026-12-18/frontend/components.json",
+   "source_path": "frontend/components.json",
+   "size": 434,
+   "sha256": "3a5d5af62f05e6e3de6c5085f31ed4f49273d57cfeae4d69d00a2568c91f54f9"
+  },
+  {
+   "path": "replit-archive-2026-12-18/frontend/index.html",
+   "source_path": "frontend/index.html",
+   "size": 631,
+   "sha256": "2459d8d7fc8ed1ac5c7f42d797cb126916339333b4b0958b0a631c393aeef6ff"
+  },
+  {
+   "path": "replit-archive-2026-12-18/frontend/package-lock.json",
+   "source_path": "frontend/package-lock.json",
+   "size": 81120,
+   "sha256": "0e76e8ff1370d019fe9db2e3dbe828d90cfe107bcc838eb38ccb9eac46d00164"
+  },
+  {
+   "path": "replit-archive-2026-12-18/frontend/package.json",
+   "source_path": "frontend/package.json",
+   "size": 853,
+   "sha256": "1b31707b62bc25f74aea7aaf016c127a434d2bdf78f6f3fa520d5510b36a377b"
+  },
+  {
+   "path": "replit-archive-2026-12-18/frontend/public/favicon.svg",
+   "source_path": "frontend/public/favicon.svg",
+   "size": 163,
+   "sha256": "8ffbde9092b1fa4de97c9481b76f518b131268c82e7c555041925225b1dab6e0"
+  },
+  {
+   "path": "replit-archive-2026-12-18/frontend/src/App.tsx",
+   "source_path": "frontend/src/App.tsx",
+   "size": 51170,
+   "sha256": "eb34fb1822bb9c220bb23d1abe21207f8608c098196726da6d120c23b6accc66"
+  },
+  {
+   "path": "replit-archive-2026-12-18/frontend/src/components/RepositorySourcePicker.tsx",
+   "source_path": "frontend/src/components/RepositorySourcePicker.tsx",
+   "size": 11583,
+   "sha256": "b8be52c280d81d2699b886ba02fc023c58762e4edaee32391149016a9306b857"
+  },
+  {
+   "path": "replit-archive-2026-12-18/frontend/src/components/ui/accordion.tsx",
+   "source_path": "frontend/src/components/ui/accordion.tsx",
+   "size": 2001,
+   "sha256": "dcbfb3243a26096fc3e5f54039ccb5c4c23d9bb79a4d5846b4be75bf912f07d9"
+  },
+  {
+   "path": "replit-archive-2026-12-18/frontend/src/components/ui/alert-dialog.tsx",
+   "source_path": "frontend/src/components/ui/alert-dialog.tsx",
+   "size": 4419,
+   "sha256": "311bede35f785d7b1ecd7398986757e26409d1049352a94ccf83586b8603c92d"
+  },
+  {
+   "path": "replit-archive-2026-12-18/frontend/src/components/ui/alert.tsx",
+   "source_path": "frontend/src/components/ui/alert.tsx",
+   "size": 1598,
+   "sha256": "5950ac01377e7eedc94b00eb3fee678745e4cc1a72b5343867f0733d07db6660"
+  },
+  {
+   "path": "replit-archive-2026-12-18/frontend/src/components/ui/aspect-ratio.tsx",
+   "source_path": "frontend/src/components/ui/aspect-ratio.tsx",
+   "size": 140,
+   "sha256": "08b0aa0b05efc573c7d63363c03e83d4b101bfeb54140764e96ddea30659cfcc"
+  },
+  {
+   "path": "replit-archive-2026-12-18/frontend/src/components/ui/avatar.tsx",
+   "source_path": "frontend/src/components/ui/avatar.tsx",
+   "size": 1419,
+   "sha256": "e78b35ed76c67d8ff50603fbe0dfa4fe600097bd860d89e65beea3e16683dad8"
+  },
+  {
+   "path": "replit-archive-2026-12-18/frontend/src/components/ui/badge.tsx",
+   "source_path": "frontend/src/components/ui/badge.tsx",
+   "size": 1522,
+   "sha256": "3c339f439797dba9b3872a9d89db42420ffd900504b4e0b27e9dad51e87bc41c"
+  },
+  {
+   "path": "replit-archive-2026-12-18/frontend/src/components/ui/breadcrumb.tsx",
+   "source_path": "frontend/src/components/ui/breadcrumb.tsx",
+   "size": 2712,
+   "sha256": "c3d3dcb0d82fc5e91d8830bac7fead905686fe876f1f42c3ed872bb0a6b6584e"
+  },
+  {
+   "path": "replit-archive-2026-12-18/frontend/src/components/ui/button-group.tsx",
+   "source_path": "frontend/src/components/ui/button-group.tsx",
+   "size": 2209,
+   "sha256": "e3716d270e9ef6457b5cd29464ae00194abc8093c08ebf726c9204d7a69231d9"
+  },
+  {
+   "path": "replit-archive-2026-12-18/frontend/src/components/ui/button.tsx",
+   "source_path": "frontend/src/components/ui/button.tsx",
+   "size": 2356,
+   "sha256": "9a9edf4fda319623ee228d5cb26ac31dd008dcfd5c57dbafe3b7d768e59e50ca"
+  },
+  {
+   "path": "replit-archive-2026-12-18/frontend/src/components/ui/calendar.tsx",
+   "source_path": "frontend/src/components/ui/calendar.tsx",
+   "size": 7569,
+   "sha256": "787a19c855cf2b826942d25440b63150c45094154c6a40e95abdb4109298b8b4"
+  },
+  {
+   "path": "replit-archive-2026-12-18/frontend/src/components/ui/card.tsx",
+   "source_path": "frontend/src/components/ui/card.tsx",
+   "size": 1828,
+   "sha256": "525c4bb2c051987be64df0e92e1d90174912b219bf541e24ffbc4a3406de49e8"
+  },
+  {
+   "path": "replit-archive-2026-12-18/frontend/src/components/ui/carousel.tsx",
+   "source_path": "frontend/src/components/ui/carousel.tsx",
+   "size": 6210,
+   "sha256": "5a4ff73c804e86c873382da80c453f1399006326ef042fb984c24162ec86666e"
+  },
+  {
+   "path": "replit-archive-2026-12-18/frontend/src/components/ui/chart.tsx",
+   "source_path": "frontend/src/components/ui/chart.tsx",
+   "size": 10763,
+   "sha256": "b40d1236f168c746b228adec6bc4e9d196ea362a7910878f161d3c359a013b89"
+  },
+  {
+   "path": "replit-archive-2026-12-18/frontend/src/components/ui/checkbox.tsx",
+   "source_path": "frontend/src/components/ui/checkbox.tsx",
+   "size": 1031,
+   "sha256": "ac389a574651c8bedffc10f80674c5fc2f02ab81291a5f4ad9c587d1f775fdce"
+  },
+  {
+   "path": "replit-archive-2026-12-18/frontend/src/components/ui/collapsible.tsx",
+   "source_path": "frontend/src/components/ui/collapsible.tsx",
+   "size": 329,
+   "sha256": "f4cdd104de29928bfcd40b865c7d08eed9157a537fbb8b5e6d0921f02b63cc04"
+  },
+  {
+   "path": "replit-archive-2026-12-18/frontend/src/components/ui/command.tsx",
+   "source_path": "frontend/src/components/ui/command.tsx",
+   "size": 4887,
+   "sha256": "5a57ebc119f2357b097098d22865d45de8fda623ee88fe98b99999838c13633b"
+  },
+  {
+   "path": "replit-archive-2026-12-18/frontend/src/components/ui/context-menu.tsx",
+   "source_path": "frontend/src/components/ui/context-menu.tsx",
+   "size": 7406,
+   "sha256": "5369fc82c51df067aec2934f5e711aaf9e3f745ed7baadd7ba4b77397dee2a1b"
+  },
+  {
+   "path": "replit-archive-2026-12-18/frontend/src/components/ui/dialog.tsx",
+   "source_path": "frontend/src/components/ui/dialog.tsx",
+   "size": 3835,
+   "sha256": "f9c982ed8114c253c6ca738043d3f455e89c6d65569e90c9415776d6b4d6be14"
+  },
+  {
+   "path": "replit-archive-2026-12-18/frontend/src/components/ui/drawer.tsx",
+   "source_path": "frontend/src/components/ui/drawer.tsx",
+   "size": 3007,
+   "sha256": "47ff6248307a4ac09bf7e00181a2a29f9f846691092e04cad03e15d749bc249b"
+  },
+  {
+   "path": "replit-archive-2026-12-18/frontend/src/components/ui/dropdown-menu.tsx",
+   "source_path": "frontend/src/components/ui/dropdown-menu.tsx",
+   "size": 7606,
+   "sha256": "dc109123ecd59af01d07aa9f3a8e8a7085bd3f337388c5369799ab1ce6c2d45f"
+  },
+  {
+   "path": "replit-archive-2026-12-18/frontend/src/components/ui/empty.tsx",
+   "source_path": "frontend/src/components/ui/empty.tsx",
+   "size": 2396,
+   "sha256": "9f975582a0290dbc7ce6efa3b36b376a4c3f07863026c3b74c1e73cb0023acb8"
+  },
+  {
+   "path": "replit-archive-2026-12-18/frontend/src/components/ui/field.tsx",
+   "source_path": "frontend/src/components/ui/field.tsx",
+   "size": 6044,
+   "sha256": "e463611ab049c5e9b1c61691d239e05970ead7b577a191b3f80aa6f8ffccada9"
+  },
+  {
+   "path": "replit-archive-2026-12-18/frontend/src/components/ui/form.tsx",
+   "source_path": "frontend/src/components/ui/form.tsx",
+   "size": 4175,
+   "sha256": "d50adf86568f76246f0f319c9e1e858627475563f6c1e38f5df7d4ee23958559"
+  },
+  {
+   "path": "replit-archive-2026-12-18/frontend/src/components/ui/hover-card.tsx",
+   "source_path": "frontend/src/components/ui/hover-card.tsx",
+   "size": 1237,
+   "sha256": "00f9086b1412843e04e01d31d2fab00a25d65d789d1a382e41f01b1f3c167c3b"
+  },
+  {
+   "path": "replit-archive-2026-12-18/frontend/src/components/ui/input-group.tsx",
+   "source_path": "frontend/src/components/ui/input-group.tsx",
+   "size": 4971,
+   "sha256": "e9dad28bc940ca29714312d6c75d83bfe63f0cf7f9a384d2a2969a00a1d79700"
+  },
+  {
+   "path": "replit-archive-2026-12-18/frontend/src/components/ui/input-otp.tsx",
+   "source_path": "frontend/src/components/ui/input-otp.tsx",
+   "size": 2143,
+   "sha256": "7c4799e3597f2780c09a39a1391b921fa16eaedd0476457492af734f58e2ec98"
+  },
+  {
+   "path": "replit-archive-2026-12-18/frontend/src/components/ui/input.tsx",
+   "source_path": "frontend/src/components/ui/input.tsx",
+   "size": 768,
+   "sha256": "6299a6a387dc55e528aec4342deaea0b83f1ea3a365c135a31a18ee55334f441"
+  },
+  {
+   "path": "replit-archive-2026-12-18/frontend/src/components/ui/item.tsx",
+   "source_path": "frontend/src/components/ui/item.tsx",
+   "size": 4494,
+   "sha256": "90983640aa7cfef8217422347d8e14825cf55137c76369decacf440767f03188"
+  },
+  {
+   "path": "replit-archive-2026-12-18/frontend/src/components/ui/kbd.tsx",
+   "source_path": "frontend/src/components/ui/kbd.tsx",
+   "size": 862,
+   "sha256": "0c025e7736d435f563bfb44105e562629672799eb1f35cbf194148d06cd1a9f7"
+  },
+  {
+   "path": "replit-archive-2026-12-18/frontend/src/components/ui/label.tsx",
+   "source_path": "frontend/src/components/ui/label.tsx",
+   "size": 724,
+   "sha256": "2eac8fbb04002c42b0fbc4062d20d131e421796eaf65c37d2049e29e42ecbc5a"
+  },
+  {
+   "path": "replit-archive-2026-12-18/frontend/src/components/ui/menubar.tsx",
+   "source_path": "frontend/src/components/ui/menubar.tsx",
+   "size": 8608,
+   "sha256": "def61eb2c47c9ec319423471f4ca20045e99549958211cacf832e4ede769e484"
+  },
+  {
+   "path": "replit-archive-2026-12-18/frontend/src/components/ui/navigation-menu.tsx",
+   "source_path": "frontend/src/components/ui/navigation-menu.tsx",
+   "size": 5124,
+   "sha256": "a06d96a582ac207ffcd38445d773c05e841d646efb185b5e9b65f73e5bd388c7"
+  },
+  {
+   "path": "replit-archive-2026-12-18/frontend/src/components/ui/pagination.tsx",
+   "source_path": "frontend/src/components/ui/pagination.tsx",
+   "size": 2751,
+   "sha256": "9506dbd19ddd0c2810d1c9668a3f01606e39d9bf33ddc43329523c03bf629012"
+  },
+  {
+   "path": "replit-archive-2026-12-18/frontend/src/components/ui/popover.tsx",
+   "source_path": "frontend/src/components/ui/popover.tsx",
+   "size": 1342,
+   "sha256": "04cf38bf94abd3fe1b51e90227e6e235ca74776f6fc6af718bfc149e7424f582"
+  },
+  {
+   "path": "replit-archive-2026-12-18/frontend/src/components/ui/progress.tsx",
+   "source_path": "frontend/src/components/ui/progress.tsx",
+   "size": 792,
+   "sha256": "6b3b4b69a1cb361076174892e9a96e1a09020307616965ef89f2f7e2495b57a9"
+  },
+  {
+   "path": "replit-archive-2026-12-18/frontend/src/components/ui/radio-group.tsx",
+   "source_path": "frontend/src/components/ui/radio-group.tsx",
+   "size": 1410,
+   "sha256": "9ba7808b7404cdf2159c81883a39290033bc4308f2978eb80797c92b87421301"
+  },
+  {
+   "path": "replit-archive-2026-12-18/frontend/src/components/ui/resizable.tsx",
+   "source_path": "frontend/src/components/ui/resizable.tsx",
+   "size": 1723,
+   "sha256": "70d1e35a5fb0897af7063cdd841d8ed636e1c332ef7ea6469f0f175a5a93dddf"
+  },
+  {
+   "path": "replit-archive-2026-12-18/frontend/src/components/ui/scroll-area.tsx",
+   "source_path": "frontend/src/components/ui/scroll-area.tsx",
+   "size": 1642,
+   "sha256": "d7d02600effca55d0dcadce8c09c97ebddda3a19c5fa1d52dc9f6f727b26c6b1"
+  },
+  {
+   "path": "replit-archive-2026-12-18/frontend/src/components/ui/select.tsx",
+   "source_path": "frontend/src/components/ui/select.tsx",
+   "size": 5745,
+   "sha256": "3d93ae07a8f3fe121ba60f4439e26bd7859f247eb8bfcafcf4b4a8a069888eec"
+  },
+  {
+   "path": "replit-archive-2026-12-18/frontend/src/components/ui/separator.tsx",
+   "source_path": "frontend/src/components/ui/separator.tsx",
+   "size": 756,
+   "sha256": "c956c4cca4b8442fa9314d6079b9f975e1ee39d5804aaf2966990f6258ac342a"
+  },
+  {
+   "path": "replit-archive-2026-12-18/frontend/src/components/ui/sheet.tsx",
+   "source_path": "frontend/src/components/ui/sheet.tsx",
+   "size": 4280,
+   "sha256": "363f8e06aa5b53c6475f445117f60fa9294be79e9e4f1f5bf70886800188124e"
+  },
+  {
+   "path": "replit-archive-2026-12-18/frontend/src/components/ui/sidebar.tsx",
+   "source_path": "frontend/src/components/ui/sidebar.tsx",
+   "size": 21846,
+   "sha256": "b023ff6245be1930e152a18c6aaa2b6dd1a11df7b05fcf41bbe483968bfb1c39"
+  },
+  {
+   "path": "replit-archive-2026-12-18/frontend/src/components/ui/skeleton.tsx",
+   "source_path": "frontend/src/components/ui/skeleton.tsx",
+   "size": 266,
+   "sha256": "87608e7cc815ad3d88e0b9de6c402bb37b58ea1b38636cf69709da1baff6e334"
+  },
+  {
+   "path": "replit-archive-2026-12-18/frontend/src/components/ui/slider.tsx",
+   "source_path": "frontend/src/components/ui/slider.tsx",
+   "size": 1037,
+   "sha256": "234e38fef59169bd02d8f5b56ca02e5ec13a0bd6846c328927b924e1299f7fb0"
+  },
+  {
+   "path": "replit-archive-2026-12-18/frontend/src/components/ui/sonner.tsx",
+   "source_path": "frontend/src/components/ui/sonner.tsx",
+   "size": 894,
+   "sha256": "771ab8637d27384c3ed030ba3be01a07b90c791c294eae06646250f8e81bc49e"
+  },
+  {
+   "path": "replit-archive-2026-12-18/frontend/src/components/ui/spinner.tsx",
+   "source_path": "frontend/src/components/ui/spinner.tsx",
+   "size": 331,
+   "sha256": "3e6e6e8d37fb4069f8e43e55318f8db06fbc36e6c8be0096da3c9337c1c798b9"
+  },
+  {
+   "path": "replit-archive-2026-12-18/frontend/src/components/ui/switch.tsx",
+   "source_path": "frontend/src/components/ui/switch.tsx",
+   "size": 1148,
+   "sha256": "ba5867cd3145af1290edd80bb56d4b6d61c6331aa8ef96ae0b85487f4499feaf"
+  },
+  {
+   "path": "replit-archive-2026-12-18/frontend/src/components/ui/table.tsx",
+   "source_path": "frontend/src/components/ui/table.tsx",
+   "size": 2859,
+   "sha256": "a4a6972c2d47d465d7f02c1dc4a6cbfeda7a97e46479c1b0cebdaf26bf9b497a"
+  },
+  {
+   "path": "replit-archive-2026-12-18/frontend/src/components/ui/tabs.tsx",
+   "source_path": "frontend/src/components/ui/tabs.tsx",
+   "size": 1877,
+   "sha256": "6f74706bc6b53f9e4bcebb5e7ab8743b616aef181edc7758b8ee905f9b2fdcd7"
+  },
+  {
+   "path": "replit-archive-2026-12-18/frontend/src/components/ui/textarea.tsx",
+   "source_path": "frontend/src/components/ui/textarea.tsx",
+   "size": 649,
+   "sha256": "ec7c92aaed80f6923a7caa4bfe4eead395b50a7001504fd7fbb0b9381804dae9"
+  },
+  {
+   "path": "replit-archive-2026-12-18/frontend/src/components/ui/toast.tsx",
+   "source_path": "frontend/src/components/ui/toast.tsx",
+   "size": 4845,
+   "sha256": "99f9f4a3e897f71d89b01c6772b2f5db51b888cecb2c8214fb2c2dbb2b3e6356"
+  },
+  {
+   "path": "replit-archive-2026-12-18/frontend/src/components/ui/toaster.tsx",
+   "source_path": "frontend/src/components/ui/toaster.tsx",
+   "size": 772,
+   "sha256": "1348f1a1f9820e2f1394b93cecc156a7e22f03636ab9270753985549aae2be74"
+  },
+  {
+   "path": "replit-archive-2026-12-18/frontend/src/components/ui/toggle-group.tsx",
+   "source_path": "frontend/src/components/ui/toggle-group.tsx",
+   "size": 1753,
+   "sha256": "dba95ead40d163af6959198ded9853a2cc9282b2cb534980f99937a65edf4e2d"
+  },
+  {
+   "path": "replit-archive-2026-12-18/frontend/src/components/ui/toggle.tsx",
+   "source_path": "frontend/src/components/ui/toggle.tsx",
+   "size": 1486,
+   "sha256": "955fa1bb97505b7a8bba3f7cff1991035a9afa0e1113f5d598147e6369dbf44b"
+  },
+  {
+   "path": "replit-archive-2026-12-18/frontend/src/components/ui/tooltip.tsx",
+   "source_path": "frontend/src/components/ui/tooltip.tsx",
+   "size": 1267,
+   "sha256": "ce6afa34fb9dae51053a863b4c3f7c6e55f3da23b00149f31a8e4402bc963be0"
+  },
+  {
+   "path": "replit-archive-2026-12-18/frontend/src/hooks/use-mobile.tsx",
+   "source_path": "frontend/src/hooks/use-mobile.tsx",
+   "size": 565,
+   "sha256": "ad0936f84f1df79d3697bfbff9c18f8ad58431c1cbaf2359c6a853b0fcc9f28b"
+  },
+  {
+   "path": "replit-archive-2026-12-18/frontend/src/hooks/use-toast.ts",
+   "source_path": "frontend/src/hooks/use-toast.ts",
+   "size": 3895,
+   "sha256": "5aab0623ee24bddf9420c259a23a06996292e38ea70eccbac2715516f6d01a0b"
+  },
+  {
+   "path": "replit-archive-2026-12-18/frontend/src/index.css",
+   "source_path": "frontend/src/index.css",
+   "size": 159,
+   "sha256": "5431b5b09bc53c2e3713fbfd2c43c44c4a6d49c34f81ade90747ac29d5d1d809"
+  },
+  {
+   "path": "replit-archive-2026-12-18/frontend/src/lib/utils.ts",
+   "source_path": "frontend/src/lib/utils.ts",
+   "size": 166,
+   "sha256": "7c8c3dfc0cdd370d44932828eb067ef771c8fe7996693221d5d4b90af6d54f2d"
+  },
+  {
+   "path": "replit-archive-2026-12-18/frontend/src/main.tsx",
+   "source_path": "frontend/src/main.tsx",
+   "size": 157,
+   "sha256": "29946f51942fba11605c7595fd82b50b0d7e50148e0194fd356dacbc958f18ec"
+  },
+  {
+   "path": "replit-archive-2026-12-18/frontend/src/pages/not-found.tsx",
+   "source_path": "frontend/src/pages/not-found.tsx",
+   "size": 711,
+   "sha256": "718a41bd05a163d1db32480aba013f5fe754894e656b6542a8e4b302275b172e"
+  },
+  {
+   "path": "replit-archive-2026-12-18/frontend/tsconfig.json",
+   "source_path": "frontend/tsconfig.json",
+   "size": 508,
+   "sha256": "e2fd8e19decf4b2d473d12225a1181bd4483a31aef226b2e8c050ecd6a7a4f2c"
+  },
+  {
+   "path": "replit-archive-2026-12-18/frontend/vite.config.ts",
+   "source_path": "frontend/vite.config.ts",
+   "size": 1528,
+   "sha256": "c16b05d45fba5f5bef3f4c66bdbfe6eddc215a5c7921b67866153838e8284895"
+  },
+  {
+   "path": "replit-archive-2026-12-18/main.py",
+   "source_path": "main.py",
+   "size": 96,
+   "sha256": "9dd389cadb2eb8f6c58d003fca8cf53321906fc002b3e532b4d269b02a0ab470"
+  },
+  {
+   "path": "replit-archive-2026-12-18/package.json",
+   "source_path": "package.json",
+   "size": 338,
+   "sha256": "98ed5c0f3a7008df36c52d1e32df48cbf9e11fd27ee78698eef36353dfa525e0"
+  },
+  {
+   "path": "replit-archive-2026-12-18/pnpm-lock.yaml",
+   "source_path": "pnpm-lock.yaml",
+   "size": 50060,
+   "sha256": "a9e97d00dea233885f9ecc62980890ce4eb80c9148a7e4aba2a5f9be3540e42d"
+  },
+  {
+   "path": "replit-archive-2026-12-18/pnpm-workspace.yaml",
+   "source_path": "pnpm-workspace.yaml",
+   "size": 28,
+   "sha256": "d94aad910414001b94caf42231b31415a28e1d34f85864aa7ac739e9c164193a"
+  },
+  {
+   "path": "replit-archive-2026-12-18/pyproject.toml",
+   "source_path": "pyproject.toml",
+   "size": 215,
+   "sha256": "886b2d4d0f49c1b0c52adb1adb75c277f7bebbe628b876a654012296febc057a"
+  },
+  {
+   "path": "replit-archive-2026-12-18/replit.md",
+   "source_path": "replit.md",
+   "size": 6930,
+   "sha256": "98a1d6c6b103e723947d93cf0e5837a89350a6cfddf10b9d84bad220d6c09291"
+  },
+  {
+   "path": "replit-archive-2026-12-18/repoguard/package-lock.json",
+   "source_path": "repoguard/package-lock.json",
+   "size": 88,
+   "sha256": "e0fa4406e9087b14aeab85bb4dab58ceff755f7f6602fecdef55cf807306a64f"
+  },
+  {
+   "path": "replit-archive-2026-12-18/scripts/post-merge.sh",
+   "source_path": "scripts/post-merge.sh",
+   "size": 280,
+   "sha256": "5c92c9adc23cc3b32052bd5900a1a4cb828422a20194b6e5bbfb4e8b74d7ec48"
+  },
+  {
+   "path": "replit-archive-2026-12-18/stress_tests/README.md",
+   "source_path": "stress_tests/README.md",
+   "size": 6458,
+   "sha256": "dd72c045d4fd84d48c2f01cfdaaa99a1ad17a991388dceca9b6a04444be21e47"
+  },
+  {
+   "path": "replit-archive-2026-12-18/stress_tests/locust/abuse.py",
+   "source_path": "stress_tests/locust/abuse.py",
+   "size": 4345,
+   "sha256": "c5af8a9b3858fea2e9cfac8abe6f4ef1060e07daa6fa8df0750733e62b820941"
+  },
+  {
+   "path": "replit-archive-2026-12-18/stress_tests/locust/spike.py",
+   "source_path": "stress_tests/locust/spike.py",
+   "size": 2453,
+   "sha256": "78582bcdd96178329da0947a32d51234ae7bb437eeb4594f5e9e894f385312f9"
+  },
+  {
+   "path": "replit-archive-2026-12-18/stress_tests/locust/standard.py",
+   "source_path": "stress_tests/locust/standard.py",
+   "size": 2641,
+   "sha256": "554909b0a7718724f5d864321a3ab579293bab058c8a6ce4fe8308031384b560"
+  },
+  {
+   "path": "replit-archive-2026-12-18/stress_tests/locust/step_load.py",
+   "source_path": "stress_tests/locust/step_load.py",
+   "size": 2508,
+   "sha256": "2546e20ac75a991461f6053a886832dee390e52efda6dcd372f47c702a7d98fd"
+  },
+  {
+   "path": "replit-archive-2026-12-18/stress_tests/report.py",
+   "source_path": "stress_tests/report.py",
+   "size": 19501,
+   "sha256": "2697ac3154ad680ef670b75f80a15dc89b34215c55af698dc254ecd92190c8c2"
+  },
+  {
+   "path": "replit-archive-2026-12-18/stress_tests/results/abuse_login.html",
+   "source_path": "stress_tests/results/abuse_login.html",
+   "size": 909860,
+   "sha256": "04ec1c686c3f6c7e5717ef8e9c908fc491d1f2176eedbd5ad3aa5701cbf7edf3"
+  },
+  {
+   "path": "replit-archive-2026-12-18/stress_tests/results/abuse_login.log",
+   "source_path": "stress_tests/results/abuse_login.log",
+   "size": 701,
+   "sha256": "c4752ca83feca27ffe59f7adcf0657c59cfe2c1c573e965a8a5e0e1284d131fe"
+  },
+  {
+   "path": "replit-archive-2026-12-18/stress_tests/results/abuse_login_exceptions.csv",
+   "source_path": "stress_tests/results/abuse_login_exceptions.csv",
+   "size": 31,
+   "sha256": "3e73e8f665731ee4e45a6a91202a31b06999f2c53240f14aee2532e0e0b42b09"
+  },
+  {
+   "path": "replit-archive-2026-12-18/stress_tests/results/abuse_login_failures.csv",
+   "source_path": "stress_tests/results/abuse_login_failures.csv",
+   "size": 31,
+   "sha256": "ecadae309edce3f98facc62c31013d2720c05029732a1bb3d8f288639ffc3736"
+  },
+  {
+   "path": "replit-archive-2026-12-18/stress_tests/results/abuse_login_rate_after.json",
+   "source_path": "stress_tests/results/abuse_login_rate_after.json",
+   "size": 197,
+   "sha256": "d322abba5da8713c1165f5f12d528e2b6d0f2eae59c1358111acd1d6f66be187"
+  },
+  {
+   "path": "replit-archive-2026-12-18/stress_tests/results/abuse_login_rate_before.json",
+   "source_path": "stress_tests/results/abuse_login_rate_before.json",
+   "size": 104,
+   "sha256": "14f56ff756a635d2157fa4bbe0b2be9d78f2f79a419d84bcea112af9b0650b80"
+  },
+  {
+   "path": "replit-archive-2026-12-18/stress_tests/results/abuse_login_stats.csv",
+   "source_path": "stress_tests/results/abuse_login_stats.csv",
+   "size": 529,
+   "sha256": "c54ef53a4718e1332801da5f39c9fe8ef35202b8f742c29a55ccae5240363a4f"
+  },
+  {
+   "path": "replit-archive-2026-12-18/stress_tests/results/abuse_login_stats_history.csv",
+   "source_path": "stress_tests/results/abuse_login_stats_history.csv",
+   "size": 8739,
+   "sha256": "41e0a6882fd55f84f915e86e445b19715107f1af5914e289e1496363c3a4b2ff"
+  },
+  {
+   "path": "replit-archive-2026-12-18/stress_tests/results/abuse_otp.html",
+   "source_path": "stress_tests/results/abuse_otp.html",
+   "size": 909844,
+   "sha256": "0e4479336009580abb2a6823f2dd98f8937fd24f037c0149b1c80b27147e2932"
+  },
+  {
+   "path": "replit-archive-2026-12-18/stress_tests/results/abuse_otp.log",
+   "source_path": "stress_tests/results/abuse_otp.log",
+   "size": 696,
+   "sha256": "0ebec341400b45c90ba212e21735c02985380b0bf706e5648464ac0db73f423a"
+  },
+  {
+   "path": "replit-archive-2026-12-18/stress_tests/results/abuse_otp_exceptions.csv",
+   "source_path": "stress_tests/results/abuse_otp_exceptions.csv",
+   "size": 31,
+   "sha256": "3e73e8f665731ee4e45a6a91202a31b06999f2c53240f14aee2532e0e0b42b09"
+  },
+  {
+   "path": "replit-archive-2026-12-18/stress_tests/results/abuse_otp_failures.csv",
+   "source_path": "stress_tests/results/abuse_otp_failures.csv",
+   "size": 31,
+   "sha256": "ecadae309edce3f98facc62c31013d2720c05029732a1bb3d8f288639ffc3736"
+  },
+  {
+   "path": "replit-archive-2026-12-18/stress_tests/results/abuse_otp_rate_after.json",
+   "source_path": "stress_tests/results/abuse_otp_rate_after.json",
+   "size": 268,
+   "sha256": "cd11701bbebafaa4197edde69a8e63cfcf000b03122e745e643093bf5e263287"
+  },
+  {
+   "path": "replit-archive-2026-12-18/stress_tests/results/abuse_otp_rate_before.json",
+   "source_path": "stress_tests/results/abuse_otp_rate_before.json",
+   "size": 197,
+   "sha256": "963a372209242647901755c837cc310febccfa4f405c74cf4cccd88afadfc7b1"
+  },
+  {
+   "path": "replit-archive-2026-12-18/stress_tests/results/abuse_otp_stats.csv",
+   "source_path": "stress_tests/results/abuse_otp_stats.csv",
+   "size": 529,
+   "sha256": "44557978ae22807e227c2bf43d7b509b0e53a3afebe466b32a3354f677d7e90c"
+  },
+  {
+   "path": "replit-archive-2026-12-18/stress_tests/results/abuse_otp_stats_history.csv",
+   "source_path": "stress_tests/results/abuse_otp_stats_history.csv",
+   "size": 8753,
+   "sha256": "2ee766e6d11a8b34b3454b2b83fbd4dd2957d4dbe474b432559497c6f8ebb3f0"
+  },
+  {
+   "path": "replit-archive-2026-12-18/stress_tests/results/abuse_polling.html",
+   "source_path": "stress_tests/results/abuse_polling.html",
+   "size": 909871,
+   "sha256": "3e6eedf78374acd54bfba200070029243f76c48919e432768a146089a26a6758"
+  },
+  {
+   "path": "replit-archive-2026-12-18/stress_tests/results/abuse_polling.log",
+   "source_path": "stress_tests/results/abuse_polling.log",
+   "size": 704,
+   "sha256": "731d5178d51c97ca5516d2618a5515bbf7d0391b574eda189bc3c0d1d1b504a9"
+  },
+  {
+   "path": "replit-archive-2026-12-18/stress_tests/results/abuse_polling_exceptions.csv",
+   "source_path": "stress_tests/results/abuse_polling_exceptions.csv",
+   "size": 31,
+   "sha256": "3e73e8f665731ee4e45a6a91202a31b06999f2c53240f14aee2532e0e0b42b09"
+  },
+  {
+   "path": "replit-archive-2026-12-18/stress_tests/results/abuse_polling_failures.csv",
+   "source_path": "stress_tests/results/abuse_polling_failures.csv",
+   "size": 31,
+   "sha256": "ecadae309edce3f98facc62c31013d2720c05029732a1bb3d8f288639ffc3736"
+  },
+  {
+   "path": "replit-archive-2026-12-18/stress_tests/results/abuse_polling_rate_after.json",
+   "source_path": "stress_tests/results/abuse_polling_rate_after.json",
+   "size": 295,
+   "sha256": "91a37629d7f7516d9d813daecce0f554cae3d15253988ddc0ad91eb4748e2194"
+  },
+  {
+   "path": "replit-archive-2026-12-18/stress_tests/results/abuse_polling_rate_before.json",
+   "source_path": "stress_tests/results/abuse_polling_rate_before.json",
+   "size": 268,
+   "sha256": "c8a79ba55174362396d4de8aecc97a2d98b3e97185c50d89ec46b3efe9379c00"
+  },
+  {
+   "path": "replit-archive-2026-12-18/stress_tests/results/abuse_polling_stats.csv",
+   "source_path": "stress_tests/results/abuse_polling_stats.csv",
+   "size": 530,
+   "sha256": "656a2afc5cc474a556ebf6f77966f28697f26e7c4b3228694caa8dec634e80bd"
+  },
+  {
+   "path": "replit-archive-2026-12-18/stress_tests/results/abuse_polling_stats_history.csv",
+   "source_path": "stress_tests/results/abuse_polling_stats_history.csv",
+   "size": 8817,
+   "sha256": "29b832cfb0fd13cb53dfa651646d039a0104db7e801f860e63f28e2f22e1ec9d"
+  },
+  {
+   "path": "replit-archive-2026-12-18/stress_tests/results/baseline.html",
+   "source_path": "stress_tests/results/baseline.html",
+   "size": 914590,
+   "sha256": "9a316091621eced28583b797c57f5c7b2d42a5c6198a0f6abb04ed1b40152e08"
+  },
+  {
+   "path": "replit-archive-2026-12-18/stress_tests/results/baseline.log",
+   "source_path": "stress_tests/results/baseline.log",
+   "size": 701,
+   "sha256": "0474acd8cb4ee3918246f80cde60bd25c4ee5fa2ef228a8007897ac11f904363"
+  },
+  {
+   "path": "replit-archive-2026-12-18/stress_tests/results/baseline_exceptions.csv",
+   "source_path": "stress_tests/results/baseline_exceptions.csv",
+   "size": 31,
+   "sha256": "3e73e8f665731ee4e45a6a91202a31b06999f2c53240f14aee2532e0e0b42b09"
+  },
+  {
+   "path": "replit-archive-2026-12-18/stress_tests/results/baseline_failures.csv",
+   "source_path": "stress_tests/results/baseline_failures.csv",
+   "size": 31,
+   "sha256": "ecadae309edce3f98facc62c31013d2720c05029732a1bb3d8f288639ffc3736"
+  },
+  {
+   "path": "replit-archive-2026-12-18/stress_tests/results/baseline_rate_after.json",
+   "source_path": "stress_tests/results/baseline_rate_after.json",
+   "size": 180,
+   "sha256": "21310654058e48fb8a348a8184fd7558559f3f33623a04e5dba28ec97b2678a5"
+  },
+  {
+   "path": "replit-archive-2026-12-18/stress_tests/results/baseline_rate_before.json",
+   "source_path": "stress_tests/results/baseline_rate_before.json",
+   "size": 182,
+   "sha256": "0ef90eceb4ca4807b5c75e78733b0a3d05fd11380b795c5202d9082396dd8a11"
+  },
+  {
+   "path": "replit-archive-2026-12-18/stress_tests/results/baseline_stats.csv",
+   "source_path": "stress_tests/results/baseline_stats.csv",
+   "size": 1053,
+   "sha256": "32a46c9f7fcdb5bb3b92b9abfac0f0a1ad33e677184c469fc001e9fdcc4782d7"
+  },
+  {
+   "path": "replit-archive-2026-12-18/stress_tests/results/baseline_stats_history.csv",
+   "source_path": "stress_tests/results/baseline_stats_history.csv",
+   "size": 13627,
+   "sha256": "6c5ba610a08715903cc0b9bf11d815b0e4f0fefd14e534228ab62b867017d54b"
+  },
+  {
+   "path": "replit-archive-2026-12-18/stress_tests/results/report.md",
+   "source_path": "stress_tests/results/report.md",
+   "size": 7236,
+   "sha256": "a519921051e44f0506a83b19753f4d0547a1109d3e324e4ff1bb35dec602d38c"
+  },
+  {
+   "path": "replit-archive-2026-12-18/stress_tests/results/soak_rate_before.json",
+   "source_path": "stress_tests/results/soak_rate_before.json",
+   "size": 3,
+   "sha256": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356"
+  },
+  {
+   "path": "replit-archive-2026-12-18/stress_tests/results/soak_stats.csv",
+   "source_path": "stress_tests/results/soak_stats.csv",
+   "size": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+   "path": "replit-archive-2026-12-18/stress_tests/results/spike_rate_before.json",
+   "source_path": "stress_tests/results/spike_rate_before.json",
+   "size": 3,
+   "sha256": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356"
+  },
+  {
+   "path": "replit-archive-2026-12-18/stress_tests/results/spike_stats.csv",
+   "source_path": "stress_tests/results/spike_stats.csv",
+   "size": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+   "path": "replit-archive-2026-12-18/stress_tests/results/step_load.log",
+   "source_path": "stress_tests/results/step_load.log",
+   "size": 1622,
+   "sha256": "4004a44a1df60dc2f1ed03336485eaa041a5d2721d721eb21702b1391d8ffab6"
+  },
+  {
+   "path": "replit-archive-2026-12-18/stress_tests/results/step_load_exceptions.csv",
+   "source_path": "stress_tests/results/step_load_exceptions.csv",
+   "size": 31,
+   "sha256": "3e73e8f665731ee4e45a6a91202a31b06999f2c53240f14aee2532e0e0b42b09"
+  },
+  {
+   "path": "replit-archive-2026-12-18/stress_tests/results/step_load_failures.csv",
+   "source_path": "stress_tests/results/step_load_failures.csv",
+   "size": 31,
+   "sha256": "ecadae309edce3f98facc62c31013d2720c05029732a1bb3d8f288639ffc3736"
+  },
+  {
+   "path": "replit-archive-2026-12-18/stress_tests/results/step_load_rate_before.json",
+   "source_path": "stress_tests/results/step_load_rate_before.json",
+   "size": 3,
+   "sha256": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356"
+  },
+  {
+   "path": "replit-archive-2026-12-18/stress_tests/results/step_load_stats.csv",
+   "source_path": "stress_tests/results/step_load_stats.csv",
+   "size": 1220,
+   "sha256": "be100d4d813faed4fbe9a87cb4218ef06797eb09553e9515cee14462da89b575"
+  },
+  {
+   "path": "replit-archive-2026-12-18/stress_tests/results/step_load_stats_history.csv",
+   "source_path": "stress_tests/results/step_load_stats_history.csv",
+   "size": 22846,
+   "sha256": "b7e47c77cfa3af5ce1399faba12a854c76e3a765cccffae993f77cd9105695c1"
+  },
+  {
+   "path": "replit-archive-2026-12-18/stress_tests/run_tests.sh",
+   "source_path": "stress_tests/run_tests.sh",
+   "size": 7486,
+   "sha256": "b5c0f7fc8514f660bf93c5cb5ffe800f8772f0c19279d2a452e3738c24e1ebd9"
+  },
+  {
+   "path": "replit-archive-2026-12-18/tsconfig.base.json",
+   "source_path": "tsconfig.base.json",
+   "size": 315,
+   "sha256": "29a6a332774efcd002b79fcd4fc34864049f804ad849701fdb889df75edcdf7a"
+  },
+  {
+   "path": "replit-archive-2026-12-18/uv.lock",
+   "source_path": "uv.lock",
+   "size": 39206,
+   "sha256": "cacb773848d46c59539704d82ff9ae2f38efbb37db4331318e1c581312b3df34"
+  },
+  {
+   "path": "replit-archive-2026-12-18/validate.sh",
+   "source_path": "validate.sh",
+   "size": 6765,
+   "sha256": "ddad44739765f8811873fbf56271dca285bcaedbf18a5e7a85831de22bcedebf"
+  }
+ ]
+}

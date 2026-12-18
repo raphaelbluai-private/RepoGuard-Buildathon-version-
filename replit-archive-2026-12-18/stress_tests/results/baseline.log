@@ -1,0 +1,7 @@
+[2026-04-10 06:49:52,300] d0655ae67dd6/INFO/locust.main: Starting Locust 2.43.4
+[2026-04-10 06:49:52,302] d0655ae67dd6/INFO/locust.main: Run time limit set to 90 seconds
+[2026-04-10 06:49:52,306] d0655ae67dd6/INFO/locust.runners: Ramping to 50 users at a rate of 10.00 per second
+[2026-04-10 06:49:56,313] d0655ae67dd6/INFO/locust.runners: All users spawned: {"DashboardUser": 50} (50 total users)
+[2026-04-10 06:51:21,699] d0655ae67dd6/INFO/locust.main: --run-time limit reached, shutting down
+[2026-04-10 06:51:22,181] d0655ae67dd6/INFO/locust.main: writing html report to file: stress_tests/results/baseline.html
+[2026-04-10 06:51:22,183] d0655ae67dd6/INFO/locust.main: Shutting down (exit code 0)

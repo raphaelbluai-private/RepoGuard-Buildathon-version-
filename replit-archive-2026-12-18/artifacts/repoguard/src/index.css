@@ -1,0 +1,110 @@
+@import "tailwindcss";
+
+@theme {
+  --animate-drift-slow:    driftSlow    12s ease-in-out infinite alternate;
+  --animate-drift-reverse: driftReverse 16s ease-in-out infinite alternate;
+  --animate-drift-slower:  driftSlower  20s ease-in-out infinite alternate;
+  --animate-scan-sweep:    scanSweep    3.2s linear infinite;
+  --animate-threat-pulse:  threatPulse  1.8s ease-in-out infinite;
+  --animate-ticker-scroll: tickerScroll 18s linear infinite;
+  --animate-fade-rise:     fadeRise     280ms ease-out;
+}
+
+@keyframes driftSlow {
+  0%   { transform: translate(0, 0); }
+  100% { transform: translate(30px, 18px); }
+}
+@keyframes driftReverse {
+  0%   { transform: translate(0, 0); }
+  100% { transform: translate(-36px, -20px); }
+}
+@keyframes driftSlower {
+  0%   { transform: translate(0, 0); }
+  100% { transform: translate(12px, -28px); }
+}
+@keyframes scanSweep {
+  0%   { transform: translateX(-120%); }
+  100% { transform: translateX(220%); }
+}
+@keyframes threatPulse {
+  0%, 100% { opacity: 0.55; box-shadow: 0 0 0 0   rgba(239,68,68,0.25); }
+  50%       { opacity: 1;    box-shadow: 0 0 0 12px rgba(239,68,68,0); }
+}
+@keyframes tickerScroll {
+  0%   { transform: translateX(0); }
+  100% { transform: translateX(-100%); }
+}
+@keyframes fadeRise {
+  0%   { opacity: 0; transform: translateY(10px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+@keyframes warEventIn {
+  from { opacity: 0; transform: translateY(-8px) scale(0.98); }
+  to   { opacity: 1; transform: translateY(0)    scale(1);    }
+}
+@keyframes scrollUp {
+  0%   { transform: translateY(0); }
+  100% { transform: translateY(-50%); }
+}
+@keyframes rgSpin {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
+@keyframes rgShake {
+  0%, 100% { transform: translateX(0); }
+  20%       { transform: translateX(-4px); }
+  40%       { transform: translateX(4px); }
+  60%       { transform: translateX(-3px); }
+  80%       { transform: translateX(3px); }
+}
+@keyframes rgPulseRing {
+  0%, 100% { transform: scale(1);    opacity: 1; }
+  50%       { transform: scale(1.06); opacity: 0.8; }
+}
+@keyframes rgGlow {
+  0%, 100% { box-shadow: 0 0 16px var(--rg-color, #32CD32); }
+  50%       { box-shadow: 0 0 32px var(--rg-color, #32CD32), 0 0 60px var(--rg-color, #32CD32); }
+}
+@keyframes rgBootIn {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+@keyframes rgBootOut {
+  from { opacity: 1; transform: scale(1); }
+  to   { opacity: 0; transform: scale(1.04); }
+}
+@keyframes rgAuthSlideIn {
+  from { opacity: 0; transform: translateY(28px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+@keyframes rgAmbientGlow {
+  0%, 100% { opacity: 0.55; transform: translate(-50%, -50%) scale(1); }
+  50%       { opacity: 1;    transform: translate(-50%, -50%) scale(1.14); }
+}
+@keyframes rgDotBounce {
+  0%, 70%, 100% { opacity: 0.2; transform: scale(0.8); }
+  35%           { opacity: 1;   transform: scale(1.25); }
+}
+@keyframes rgBootLineIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+@keyframes rgSecureConfirm {
+  0%   { opacity: 0; letter-spacing: 0.08em; }
+  50%  { opacity: 1; letter-spacing: 0.22em; }
+  100% { opacity: 1; letter-spacing: 0.18em; }
+}
+@keyframes rgCoreHalo {
+  0%, 100% { box-shadow: 0 0 24px rgba(30,144,255,0.25), inset 0 0 16px rgba(30,144,255,0.08); }
+  50%       { box-shadow: 0 0 48px rgba(30,144,255,0.45), inset 0 0 28px rgba(30,144,255,0.15); }
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  font-family: Inter, system-ui, sans-serif;
+}
