@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import hmac
 import json
 import os
 import time
@@ -894,6 +895,73 @@ def repo_scan(body: RepoRequest, request: Request):
     }
     _complete_fulfillment(request, payload, cache_hit=scan["cache_hit"])
     return payload
+
+
+def _require_rail_internal(request: Request) -> str:
+    """Gate for rail-internal delivery. The x402 rail settles payment on its
+    own boundary and delivers through this endpoint so a buyer is never
+    charged twice for one scan. Fail-closed: when RAIL_INTERNAL_SECRET is
+    unset the endpoint does not exist (404); a wrong secret is also 404 so
+    the surface is not enumerable. Returns the rail settlement tx (may be
+    empty) for telemetry linkage."""
+    secret = os.environ.get("RAIL_INTERNAL_SECRET", "")
+    presented = request.headers.get("x-rail-internal-secret", "")
+    if not secret or not presented or not hmac.compare_digest(presented, secret):
+        raise HTTPException(status_code=404, detail={"error": "NOT_FOUND"})
+    return (request.headers.get("x-rail-settlement-tx") or "").strip()[:80]
+
+
+@app.post("/internal/repoguard/scan", include_in_schema=False)
+def internal_repo_scan(body: RepoRequest, request: Request):
+    """Rail-internal scan delivery: same canonical engine, no second charge.
+
+    Runs the acquired scan path directly (concurrency gate + cache +
+    provenance), skipping the payment-operations boundary because the rail
+    already settled and issued the passport. Access outcomes surface as
+    the same 422 detail the paid route returns; engine failures stay 503.
+    """
+    settlement_tx = _require_rail_internal(request)
+    if not SCAN_CONCURRENCY_GATE.try_acquire():
+        raise HTTPException(
+            status_code=503,
+            detail={
+                "error": "SCAN_CAPACITY_EXHAUSTED",
+                "message": "RepoGuard scan capacity is temporarily full. Retry shortly.",
+            },
+            headers={"Retry-After": "2"},
+        )
+    try:
+        scan = _run_canonical_scan_acquired(body, "repo_scan")
+    finally:
+        SCAN_CONCURRENCY_GATE.release()
+    record_event(
+        "product_fulfilled",
+        status_code=200,
+        network=X402_NETWORK,
+        cache_hit=scan["cache_hit"],
+        detail={
+            "sku": "repo_scan",
+            "channel": "rail_internal",
+            "rail_settlement_tx": settlement_tx or None,
+            "provider": scan["provider"],
+            "repository": scan["repository"],
+            "scan_id": scan["provenance"]["scan_id"],
+        },
+    )
+    return {
+        "service": "RepoGuard",
+        "product": "repo_scan",
+        "channel": "rail_internal",
+        "network": X402_NETWORK,
+        "provider": scan["provider"],
+        "cache": {
+            "hit": scan["cache_hit"],
+            "repoHeadSha": scan["head_sha"],
+            "ttlSeconds": persistent_cache_stats()["ttl_seconds"],
+        },
+        "provenance": scan["provenance"],
+        "result": scan["result"],
+    }
 
 
 @app.post("/v1/repoguard/explain")
