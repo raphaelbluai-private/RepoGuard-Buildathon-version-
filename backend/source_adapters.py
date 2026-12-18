@@ -5,6 +5,7 @@ import hashlib
 import ipaddress
 import os
 import re
+import shutil
 import socket
 import subprocess
 import tempfile
@@ -107,6 +108,14 @@ _PROVIDER_HOSTS = {
 }
 
 _SELF_HOSTED = {"gitea", "gogs", "onedev"}
+
+# Providers whose canonical HTTPS clone URL ends in .git (GitLab
+# 301-redirects the suffix-less form; GitHub/Bitbucket/Codeberg and
+# Gitea-family hosts accept the suffixed form as canonical).
+_GIT_SUFFIX_PROVIDERS = {
+    "github", "gitlab", "bitbucket", "codeberg",
+    "gitea", "gogs", "onedev", "generic_git",
+}
 
 
 def normalize_provider_key(provider: str) -> str:
@@ -261,7 +270,19 @@ def build_clone_url(provider: str, repo_input: str) -> RepositoryRef:
     if raw.startswith(("https://", "http://")):
         _validate_full_clone_url(key, raw)
         repo_id = _id_from_url(raw)
-        return RepositoryRef(key, repo_id, _strip_git_suffix(raw), raw)
+        # Clone-URL normalization (Dec 18 GitLab diagnosis): GitLab
+        # answers non-.git clone URLs with a 301, and this service
+        # disables redirect following as an SSRF boundary — so a
+        # buyer-supplied https://gitlab.com/group/repo (no .git)
+        # failed every clone while the .git form works. Append the
+        # canonical .git suffix for hosts that use it; hosts whose
+        # canonical clone URL has no .git suffix (SourceHut,
+        # SourceForge, Azure DevOps, CodeCommit, GCP CSR) are left
+        # exactly as supplied.
+        clone_url = raw
+        if key in _GIT_SUFFIX_PROVIDERS and not raw.endswith(".git"):
+            clone_url = raw + ".git"
+        return RepositoryRef(key, repo_id, _strip_git_suffix(raw), clone_url)
 
     raw = raw.removesuffix(".git").strip("/")
     if key == "github":
@@ -403,6 +424,13 @@ def _git_env(provider: str, clone_url: str | None = None, credentials: dict | No
         configs.append((f"http.https://{host}/.extraHeader", header))
     if clone_url:
         configs.append(("http.followRedirects", "false"))
+        # Fail fast on blackholed connections (dead IPv6 route, silent
+        # egress drop): abort when throughput stays under 1 KB/s for
+        # 20 s instead of burning the full clone timeout in a scan
+        # gate slot (Dec 18: GitLab/Bitbucket failures stretched to
+        # ~43 s of gate occupancy).
+        configs.append(("http.lowSpeedLimit", "1000"))
+        configs.append(("http.lowSpeedTime", "20"))
     if configs:
         env["GIT_CONFIG_COUNT"] = str(len(configs))
         for index, (key, value) in enumerate(configs):
@@ -419,6 +447,7 @@ def _run_git(
     text: bool = True,
     clone_url: str | None = None,
     credentials: dict | None = None,
+    input_data: bytes | str | None = None,
 ):
     if clone_url:
         parsed = urlparse(clone_url)
@@ -434,6 +463,7 @@ def _run_git(
             ["git", *args],
             cwd=cwd,
             env=_git_env(provider, clone_url, credentials),
+            input=input_data,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             timeout=timeout,
@@ -446,12 +476,13 @@ def _run_git(
         raise TimeoutError("Repository provider timed out") from exc
 
 
-def repo_head_identity(provider: str, repo_input: str, credentials: dict | None = None) -> tuple[str, str | None, str]:
+def repo_head_identity(provider: str, repo_input: str, credentials: dict | None = None,
+                       timeout: int = 90) -> tuple[str, str | None, str]:
     ref = build_clone_url(provider, repo_input)
     proc = _run_git(
         ["ls-remote", ref.clone_url, "HEAD"],
         ref.provider,
-        timeout=90,
+        timeout=timeout,
         clone_url=ref.clone_url,
         credentials=credentials,
     )
@@ -496,25 +527,113 @@ def _is_binary_path(path: str) -> bool:
     return any(lower.endswith(ext) for ext in _BINARY_EXTENSIONS)
 
 
+def _list_tree_entries(repo_dir: str, provider: str) -> list[tuple[str, str]]:
+    """Names-first tree listing: (path, blob_oid) for every blob.
+
+    Plain ``ls-tree -r`` reads only tree objects (already local after
+    any clone) — it never fetches blobs. The previous
+    ``--format=%(objectsize)`` form forced a promisor fetch per blob
+    on partial clones and timed out at 20 s on mid-size repos
+    (express/lodash, Dec 18 conformance §3d), holding a scan gate
+    slot for ~24 s before failing.
+    """
+    proc = _run_git(["-C", repo_dir, "ls-tree", "-r", "-z", "HEAD"],
+                    provider, timeout=20, text=False)
+    entries: list[tuple[str, str]] = []
+    if proc.returncode != 0:
+        return entries
+    for chunk in (proc.stdout or b"").split(b"\x00"):
+        if not chunk.strip():
+            continue
+        meta, _, path_b = chunk.partition(b"\t")
+        parts = meta.split()
+        if len(parts) != 3 or parts[1] != b"blob":
+            continue
+        entries.append((path_b.decode("utf-8", errors="replace"),
+                        parts[2].decode("ascii", errors="replace")))
+    return entries
+
+
+def _batch_blob_sizes(repo_dir: str, provider: str,
+                      oids: list[str]) -> dict[str, int]:
+    """Sizes for many blobs in ONE ``git cat-file --batch-check``
+    process (git batches any promisor fetches it needs), instead of
+    a per-blob objectsize walk."""
+    if not oids:
+        return {}
+    proc = _run_git(
+        ["-C", repo_dir, "cat-file",
+         "--batch-check=%(objectname) %(objecttype) %(objectsize)"],
+        provider, timeout=30, text=False,
+        input_data=("\n".join(oids) + "\n").encode(),
+    )
+    sizes: dict[str, int] = {}
+    if proc.returncode != 0:
+        return sizes
+    for line in (proc.stdout or b"").decode("utf-8", errors="replace").splitlines():
+        parts = line.split()
+        if len(parts) == 3 and parts[1] == "blob":
+            try:
+                sizes[parts[0]] = int(parts[2])
+            except ValueError:
+                continue
+    return sizes
+
+
+def _batch_blob_contents(repo_dir: str, provider: str,
+                         oids: list[str]) -> dict[str, bytes]:
+    """Contents for many blobs in ONE ``git cat-file --batch``
+    process. Parses the ``<oid> <type> <size>\\n<bytes>\\n`` stream;
+    a truncated stream yields whatever parsed cleanly (the caller
+    marks the rest fetch_failed — honest partial coverage)."""
+    contents: dict[str, bytes] = {}
+    if not oids:
+        return contents
+    proc = _run_git(
+        ["-C", repo_dir, "cat-file", "--batch"],
+        provider, timeout=60, text=False,
+        input_data=("\n".join(oids) + "\n").encode(),
+    )
+    data = proc.stdout or b""
+    pos = 0
+    while pos < len(data):
+        nl = data.find(b"\n", pos)
+        if nl < 0:
+            break
+        header = data[pos:nl].split()
+        if len(header) == 2 and header[1] == b"missing":
+            pos = nl + 1
+            continue
+        if len(header) != 3:
+            break
+        try:
+            size = int(header[2])
+        except ValueError:
+            break
+        start = nl + 1
+        end = start + size
+        if end > len(data):
+            break
+        contents[header[0].decode("ascii", errors="replace")] = data[start:end]
+        pos = end + 1  # skip trailing newline after each blob
+    return contents
+
+
 def _collect_tree_files(repo_dir: str, provider: str, core_files: list[str]):
     """Enumerate the full tree and read text files within caps (fix #2).
 
-    Returns (file_map, files_meta, coverage). Priority order: core/config/CI
-    paths first, then root files, then the rest — so truncation still sees
-    the highest-signal files, and truncation is reported, never hidden.
+    Names-first listing + batched size check + batched blob fetch:
+    three git processes total regardless of tree size (was: one
+    objectsize ls-tree with per-blob promisor fetches, then one
+    ``git show`` process per file — 806 processes / 60 s on an
+    805-file local fixture, Dec 18 fix-package benchmark).
+
+    Returns (file_map, files_meta, coverage). Priority order:
+    core/config/CI paths first, then root files, then the rest — so
+    truncation still sees the highest-signal files, and truncation
+    is reported, never hidden.
     """
-    proc = _run_git(["-C", repo_dir, "ls-tree", "-r", "-z", "--format=%(objectsize) %(path)", "HEAD"], provider, timeout=20, text=False)
-    entries: list[tuple[str, int]] = []
-    if proc.returncode == 0:
-        for chunk in (proc.stdout or b"").split(b"\x00"):
-            if not chunk.strip():
-                continue
-            size_s, _, path_b = chunk.partition(b" ")
-            try:
-                size = int(size_s)
-            except ValueError:
-                size = 0
-            entries.append((path_b.decode("utf-8", errors="replace"), size))
+    entries = _list_tree_entries(repo_dir, provider)
     workflow_prefixes = tuple(_PROVIDER_WORKFLOW_PATHS.get(provider, [])) + (".github/workflows/", ".circleci/")
     core_set = set(core_files)
 
@@ -529,39 +648,133 @@ def _collect_tree_files(repo_dir: str, provider: str, core_files: list[str]):
     ordered = sorted(entries, key=_priority)
     coverage = {"files_examined": 0, "files_total": len(entries), "truncated": False,
                 "skipped_binary": 0, "skipped_oversize": 0, "fetch_failed": 0}
-    file_map: dict[str, str] = {}
-    files_meta: list[dict[str, Any]] = []
-    total_bytes = 0
-    for path, size in ordered:
+
+    candidates: list[tuple[str, str]] = []
+    for path, oid in ordered:
         if _is_binary_path(path):
             coverage["skipped_binary"] += 1
+            continue
+        candidates.append((path, oid))
+
+    sizes = _batch_blob_sizes(repo_dir, provider, [oid for _, oid in candidates])
+    selected: list[tuple[str, str]] = []
+    total_bytes = 0
+    for path, oid in candidates:
+        size = sizes.get(oid)
+        if size is None:
+            # Size unknown (batch-check could not resolve it): count
+            # as a fetch failure rather than guessing.
+            coverage["fetch_failed"] += 1
+            coverage["truncated"] = True
             continue
         if size > MAX_FILE_BYTES:
             coverage["skipped_oversize"] += 1
             coverage["truncated"] = True
             continue
-        if len(file_map) >= MAX_TREE_FILES or total_bytes + size > MAX_TOTAL_BYTES:
+        if len(selected) >= MAX_TREE_FILES or total_bytes + size > MAX_TOTAL_BYTES:
             coverage["truncated"] = True
             continue
-        content = _git_show(repo_dir, provider, path, max_bytes=MAX_FILE_BYTES)
-        if content is None:
+        selected.append((path, oid))
+        total_bytes += size
+
+    contents = _batch_blob_contents(repo_dir, provider, [oid for _, oid in selected])
+    if selected and not contents:
+        # Batch fetch produced nothing (e.g. promisor unreachable):
+        # fall back to per-file show for the highest-signal files
+        # only, so a verdict can still rest on core/CI evidence.
+        for path, oid in selected:
+            if _priority((path, oid)) > 0:
+                continue
+            text = _git_show(repo_dir, provider, path, max_bytes=MAX_FILE_BYTES)
+            if text is not None:
+                contents[oid] = text.encode("utf-8", errors="replace")
+        coverage["truncated"] = True
+
+    file_map: dict[str, str] = {}
+    files_meta: list[dict[str, Any]] = []
+    for path, oid in selected:
+        data = contents.get(oid)
+        if data is None:
             coverage["fetch_failed"] += 1
             coverage["truncated"] = True
             continue
-        if "\x00" in content[:4096]:
+        if b"\x00" in data[:4096]:
             coverage["skipped_binary"] += 1
             continue
-        encoded = content.encode("utf-8", errors="replace")
-        total_bytes += len(encoded)
+        content = data.decode("utf-8", errors="replace")
         file_map[path] = content
         files_meta.append({
             "path": path,
-            "size": len(encoded),
-            "content_hash": f"sha256:{hashlib.sha256(encoded).hexdigest()}",
+            "size": len(data),
+            "content_hash": f"sha256:{hashlib.sha256(data).hexdigest()}",
             "content": content,
         })
     coverage["files_examined"] = len(file_map)
     return file_map, files_meta, coverage
+
+
+def classify_clone_failure(stderr: str) -> str:
+    """Classify a failed git clone/ls-remote stderr into an operator-
+    actionable cause class (Dec 18 F3: hosted GitLab/Bitbucket clone
+    failures were undiagnosable because stderr was discarded).
+
+    Classes: REDIRECT (host 301/302s the clone URL — URL-form
+    problem), FILTER_UNSUPPORTED (server rejects partial-clone
+    filter), AUTH (401/403/credential rejection), NOT_FOUND,
+    NETWORK (DNS/connect/timeout), TLS, UNKNOWN.
+    """
+    text = (stderr or "").lower()
+    if "returned error: 301" in text or "returned error: 302" in text or "redirect" in text:
+        return "REDIRECT"
+    if "filter" in text and ("not recognized" in text or "unsupported" in text or "invalid" in text):
+        return "FILTER_UNSUPPORTED"
+    if ("returned error: 401" in text or "returned error: 403" in text
+            or "authentication failed" in text or "permission denied" in text
+            or "could not read username" in text):
+        return "AUTH"
+    if ("returned error: 404" in text or "repository not found" in text
+            or "not found" in text):
+        return "NOT_FOUND"
+    if ("ssl" in text or "tls" in text or "certificate" in text):
+        return "TLS"
+    if ("could not resolve" in text or "failed to connect" in text
+            or "connection timed out" in text or "connection refused" in text
+            or "network is unreachable" in text or "operation timed out" in text
+            or "low speed" in text or "timed out" in text):
+        return "NETWORK"
+    return "UNKNOWN"
+
+
+def _clone_attempt(repo_dir: str, ref: RepositoryRef, clone_url: str,
+                   *, filtered: bool, git_ref: str | None,
+                   credentials: dict | None) -> tuple[bool, str, str]:
+    """One clone attempt. Returns (ok, failure_class, stderr_excerpt)."""
+    clone_args = ["clone", "--depth", "1"]
+    if filtered:
+        clone_args.append("--filter=blob:none")
+    clone_args += ["--no-checkout", "--single-branch", "--no-tags"]
+    if git_ref:
+        clone_args += ["--branch", git_ref]
+    clone_args += [clone_url, repo_dir]
+    proc = _run_git(
+        clone_args,
+        ref.provider,
+        timeout=120,
+        clone_url=clone_url,
+        credentials=credentials,
+    )
+    if proc.returncode == 0:
+        return True, "", ""
+    stderr = proc.stderr or ""
+    # Scrub anything credential-shaped before the excerpt can travel
+    # (auth travels via config headers, never URLs, but stderr is
+    # untrusted text and gets redacted again downstream).
+    excerpt = re.sub(
+        r"(?i)(authorization:\s*(?:basic|bearer)\s+)\S+|"
+        r"(ghp_[A-Za-z0-9]{8,}|github_pat_[A-Za-z0-9_]{8,}|glpat-[A-Za-z0-9_-]{8,}|"
+        r"sk-[A-Za-z0-9]{8,}|AKIA[0-9A-Z]{16})",
+        "[REDACTED]", stderr.strip()[-300:])
+    return False, classify_clone_failure(stderr), excerpt
 
 
 def fetch_snapshot(provider: str, repo_input: str, core_files: list[str],
@@ -578,27 +791,44 @@ def fetch_snapshot(provider: str, repo_input: str, core_files: list[str],
             "message": f"{ref.provider} adapter is active but this repository host requires configured credentials.",
         }
 
+    if git_ref and (not re.fullmatch(r"[A-Za-z0-9._/-]{1,200}", git_ref) or ".." in git_ref):
+        return {
+            "ok": False, "error": "INVALID_REPOSITORY_REF",
+            "provider": ref.provider, "repository": ref.repository_id,
+            "repository_url": ref.repository_url,
+            "message": "Requested git ref is not a valid branch/tag name.",
+        }
+
     with tempfile.TemporaryDirectory(prefix="repoguard-") as tmp:
         repo_dir = str(Path(tmp) / "repo")
-        clone_args = ["clone", "--depth", "1", "--filter=blob:none", "--no-checkout", "--single-branch"]
-        if git_ref:
-            if not re.fullmatch(r"[A-Za-z0-9._/-]{1,200}", git_ref) or ".." in git_ref:
-                return {
-                    "ok": False, "error": "INVALID_REPOSITORY_REF",
-                    "provider": ref.provider, "repository": ref.repository_id,
-                    "repository_url": ref.repository_url,
-                    "message": "Requested git ref is not a valid branch/tag name.",
-                }
-            clone_args += ["--branch", git_ref]
-        clone_args += [ref.clone_url, repo_dir]
+        # Clone attempt ladder (Dec 18 F3): filtered partial clone
+        # first (cheap on large repos); on failure, a plain shallow
+        # clone (servers without partial-clone support); then the
+        # alternate URL form (normalized .git vs as-supplied) for
+        # redirect-sensitive hosts. Every failure is classified from
+        # stderr so a hosted failure names its cause instead of a
+        # generic inaccessible message.
+        url_forms = [ref.clone_url]
+        if ref.repository_url and ref.repository_url != ref.clone_url:
+            url_forms.append(ref.repository_url)
+        attempts: list[tuple[str, bool]] = [(url_forms[0], True), (url_forms[0], False)]
+        if len(url_forms) > 1:
+            attempts.append((url_forms[1], False))
+        failure_class = "UNKNOWN"
+        failure_excerpt = ""
+        cloned = False
         try:
-            clone = _run_git(
-                clone_args,
-                ref.provider,
-                timeout=120,
-                clone_url=ref.clone_url,
-                credentials=credentials,
-            )
+            for clone_url, filtered in attempts:
+                ok, failure_class, failure_excerpt = _clone_attempt(
+                    repo_dir, ref, clone_url,
+                    filtered=filtered, git_ref=git_ref, credentials=credentials)
+                if ok:
+                    cloned = True
+                    break
+                # A failed clone may leave a partial directory.
+                shutil.rmtree(repo_dir, ignore_errors=True)
+                if failure_class == "AUTH":
+                    break  # credentials will not fix themselves on retry
         except ValueError as exc:
             return {
                 "ok": False,
@@ -608,14 +838,19 @@ def fetch_snapshot(provider: str, repo_input: str, core_files: list[str],
                 "repository_url": ref.repository_url,
                 "message": str(exc),
             }
-        if clone.returncode != 0:
+        if not cloned:
             return {
                 "ok": False,
                 "error": "REPO_NOT_PUBLIC_OR_INACCESSIBLE",
                 "provider": ref.provider,
                 "repository": ref.repository_id,
                 "repository_url": ref.repository_url,
-                "message": "Repository could not be fetched with the configured provider adapter.",
+                "clone_failure_class": failure_class,
+                "message": (
+                    "Repository could not be fetched with the configured "
+                    f"provider adapter (clone failure class: {failure_class})."
+                ),
+                "clone_stderr_excerpt": failure_excerpt,
             }
 
         head_proc = _run_git(["-C", repo_dir, "rev-parse", "HEAD"], ref.provider, timeout=5)

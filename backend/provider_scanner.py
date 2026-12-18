@@ -30,9 +30,34 @@ def scan_snapshot(snapshot: dict[str, Any]) -> dict[str, Any]:
     coverage = snapshot.get("coverage") or {
         "files_examined": len(file_map), "files_total": len(file_map), "truncated": False,
     }
+    if int(coverage.get("files_examined") or 0) == 0:
+        # Zero examined files is not a verdict (rail contract: an
+        # ok:true result must never carry files_examined=0). Empty,
+        # binary-only, or fetch-failed snapshots fail honestly;
+        # partial coverage with >0 examined still verdicts as
+        # INCONCLUSIVE via derive_status_with_coverage.
+        return {
+            "ok": False,
+            "error": "NO_EXAMINABLE_FILES",
+            "message": (
+                "RepoGuard reached the repository but could not examine "
+                "any file in it (empty repository, binary/oversize-only "
+                "contents, or fetch failures). No verdict is claimed."
+            ),
+            "provider": key,
+            "coverage": coverage,
+            "retryable": int(coverage.get("fetch_failed") or 0) > 0,
+        }
     score = _calc_score(findings)
     status = derive_status_with_coverage(score, findings, coverage)
     gates = _derive_gates(signals, findings)
+    inconclusive_reason = None
+    if status == "INCONCLUSIVE":
+        inconclusive_reason = (
+            f"Partial examination: {coverage.get('files_examined')} of "
+            f"{coverage.get('files_total')} files examined within scan caps; "
+            "absence of findings is not proof of safety."
+        )
     repo_id = snapshot.get("repository_id") or "uploaded-repository"
     parts = [p for p in str(repo_id).split("/") if p]
     owner = "/".join(parts[:-1]) if len(parts) > 1 else None
@@ -65,6 +90,7 @@ def scan_snapshot(snapshot: dict[str, Any]) -> dict[str, Any]:
             SEVERITY_WEIGHTS.get(f.get("severity"), 0) for f in findings
         )),
         "status": status,
+        "inconclusive_reason": inconclusive_reason,
         "gates": gates,
         "snapshot": {
             "provider": key,

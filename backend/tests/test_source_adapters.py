@@ -100,6 +100,10 @@ def test_git_auth_header_is_scoped_to_repository_host(monkeypatch):
     assert env["GIT_CONFIG_KEY_0"] == "http.https://gitlab.com/.extraHeader"
     assert env["GIT_CONFIG_KEY_1"] == "http.followRedirects"
     assert env["GIT_CONFIG_VALUE_1"] == "false"
+    # Fail-fast on blackholed connections (Dec 18 F3): low-speed abort
+    # bounds gate occupancy on dead egress paths.
+    assert env["GIT_CONFIG_KEY_2"] == "http.lowSpeedLimit"
+    assert env["GIT_CONFIG_KEY_3"] == "http.lowSpeedTime"
 
 
 def test_public_preview_does_not_attach_optional_provider_credentials(monkeypatch):

@@ -7,7 +7,7 @@ def test_product_catalog_launch_prices_and_roles():
         "repo_preflight": "0.00",
         "verify_commit": "0.01",
         "safe_to_ship": "0.03",
-        "repo_scan": "0.07",
+        "repo_scan": "0.50",  # v2 price (Dec 17 ruling; rail '500000')
         "explain_findings": "0.10",
         "attest_scan": "0.15",
     }

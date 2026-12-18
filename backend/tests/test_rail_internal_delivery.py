@@ -15,7 +15,7 @@ import commerce_app_v2 as appmod
 SECRET = "test-rail-internal-secret"
 SCAN_BODY = {
     "files": [
-        {"path": "src/config.js", "content": 'const apiKey = "' + "sk_" + "live_" + "51H7exampleKEYvalue123456" + '";'},
+        {"path": "src/config.js", "content": 'const apiKey = "' + "sk_" + "live_51H7exampleKEYvalue123456" + '";'},
         {"path": "src/server.js", "content": "const express = require('express');"},
     ]
 }

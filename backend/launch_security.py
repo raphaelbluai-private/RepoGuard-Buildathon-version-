@@ -19,17 +19,66 @@ _BLOCKED_LEGACY_PATHS = {
 
 
 class ScanConcurrencyGate:
+    """Bounded scan concurrency with admission introspection (fix F2).
+
+    Beyond acquire/release, the gate reports live occupancy and an
+    evidence-based retry estimate (median of recent completed scan
+    durations) so the rail can refuse a purchase BEFORE settlement
+    instead of settling into a saturated gate (Dec 18 Burst B: 10/20
+    settled-undelivered while 4 slots were held by ~24 s scans).
+    """
+
+    _DURATION_HISTORY = 32
+    _DEFAULT_RETRY_AFTER_S = 5
+
     def __init__(self, limit: int) -> None:
         if limit < 1:
             raise ValueError("Scan concurrency limit must be at least 1")
         self.limit = limit
         self._semaphore = threading.BoundedSemaphore(limit)
+        self._lock = threading.Lock()
+        self._in_use = 0
+        self._started_at: list[float] = []
+        self._durations: list[float] = []
 
     def try_acquire(self) -> bool:
-        return self._semaphore.acquire(blocking=False)
+        if not self._semaphore.acquire(blocking=False):
+            return False
+        with self._lock:
+            self._in_use += 1
+            self._started_at.append(time.monotonic())
+        return True
 
     def release(self) -> None:
+        with self._lock:
+            self._in_use = max(0, self._in_use - 1)
+            if self._started_at:
+                started = self._started_at.pop(0)
+                self._durations.append(max(0.0, time.monotonic() - started))
+                self._durations = self._durations[-self._DURATION_HISTORY:]
         self._semaphore.release()
+
+    def in_use(self) -> int:
+        with self._lock:
+            return self._in_use
+
+    def available(self) -> int:
+        with self._lock:
+            return max(0, self.limit - self._in_use)
+
+    def retry_after_s(self) -> int:
+        """Seconds a refused buyer should wait before retrying.
+
+        Median of recent completed scan durations (the time a slot
+        typically stays occupied), clamped to [2, 60]; a fixed 5 s
+        until the first scan completes.
+        """
+        with self._lock:
+            durations = sorted(self._durations)
+        if not durations:
+            return self._DEFAULT_RETRY_AFTER_S
+        median = durations[len(durations) // 2]
+        return max(2, min(60, int(round(median))))
 
 
 def is_public_preview_only() -> bool:

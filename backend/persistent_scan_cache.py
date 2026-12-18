@@ -45,6 +45,16 @@ def cache_key(repo_key: str, commit_sha: str) -> str:
     return f"{repo_key}@{commit_sha}"
 
 
+def get_by_cache_key(key: str) -> dict[str, Any] | None:
+    """Exact-key lookup for admission probes that already know the
+    cache key (``<provider>:<repo>@<head_sha>``). Same TTL/expiry
+    semantics as :func:`get`."""
+    if not key or "@" not in key:
+        return None
+    repo_key, _, commit_sha = key.rpartition("@")
+    return get(repo_key, commit_sha)
+
+
 def get(repo_key: str, commit_sha: str | None) -> dict[str, Any] | None:
     if not repo_key or not commit_sha:
         return None

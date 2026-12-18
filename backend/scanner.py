@@ -1114,13 +1114,169 @@ def _fetch_head(owner: str, repo: str, branch: str, token: str | None = None):
     return sha, timestamp
 
 
+MAX_TARBALL_BYTES = 40_000_000        # compressed download cap
+MAX_TARBALL_MEMBERS = 20_000
+
+
+def _priority_key(path: str) -> int:
+    if path in CORE_FILES or path.startswith(".github/workflows/"):
+        return 0
+    if "/" not in path:
+        return 1
+    return 2
+
+
+def _fetch_via_tarball(owner: str, repo: str, branch: str, token: str | None = None):
+    """Whole-tree fetch in one API request via the tarball endpoint.
+
+    Returns (file_map, files_seen, coverage), or None when the
+    tarball path is unavailable (caller falls back to tree+contents).
+    Raises GitHubRateLimited on a rate-limit response.
+    """
+    import io
+    import tarfile
+
+    try:
+        r = requests.get(
+            f"{GITHUB_API}/repos/{owner}/{repo}/tarball/{branch}",
+            headers=_gh_headers_for(token), timeout=(8, 60), stream=True)
+    except requests.RequestException:
+        return None
+    if _is_rate_limited(r):
+        raise GitHubRateLimited()
+    if r.status_code != 200:
+        return None
+    raw = bytearray()
+    try:
+        for chunk in r.iter_content(chunk_size=1 << 16):
+            raw.extend(chunk)
+            if len(raw) > MAX_TARBALL_BYTES:
+                return None  # oversize: tree+contents path caps honestly
+    except requests.RequestException:
+        return None
+
+    coverage = {"files_examined": 0, "files_total": 0, "truncated": False,
+                "skipped_binary": 0, "skipped_oversize": 0, "fetch_failed": 0}
+    try:
+        with tarfile.open(fileobj=io.BytesIO(bytes(raw)), mode="r:gz") as tf:
+            members = [m for m in tf.getmembers() if m.isfile()]
+            if len(members) > MAX_TARBALL_MEMBERS:
+                coverage["truncated"] = True
+                members = members[:MAX_TARBALL_MEMBERS]
+            # GitHub tarballs wrap everything in one top-level dir.
+            entries: list[tuple[str, Any]] = []
+            for m in members:
+                path = m.name.split("/", 1)[1] if "/" in m.name else m.name
+                if not path or path.startswith("/") or ".." in path.split("/"):
+                    continue
+                entries.append((path, m))
+            coverage["files_total"] = len(entries)
+            entries.sort(key=lambda e: _priority_key(e[0]))
+            file_map: dict[str, str] = {}
+            files_seen: list[str] = []
+            total_bytes = 0
+            for path, member in entries:
+                if _looks_binary(path, member.size):
+                    coverage["skipped_binary"] += 1
+                    continue
+                if member.size > MAX_FILE_BYTES:
+                    coverage["skipped_oversize"] += 1
+                    coverage["truncated"] = True
+                    continue
+                if len(file_map) >= MAX_TREE_FILES or total_bytes + member.size > MAX_TOTAL_BYTES:
+                    coverage["truncated"] = True
+                    continue
+                extracted = tf.extractfile(member)
+                data = extracted.read() if extracted else b""
+                if b"\x00" in data[:4096]:
+                    coverage["skipped_binary"] += 1
+                    continue
+                file_map[path] = data.decode("utf-8", errors="replace")
+                files_seen.append(path)
+                total_bytes += len(data)
+            coverage["files_examined"] = len(files_seen)
+            return file_map, files_seen, coverage
+    except (tarfile.TarError, EOFError, OSError):
+        return None
+
+
+def _fetch_via_tree_api(owner: str, repo: str, branch: str, token: str | None = None):
+    """Fallback: recursive tree listing + per-file Contents fetches.
+
+    Full-tree examination (audit fix #2) within explicit caps;
+    core/config/CI files fetched first so a truncated examination
+    still sees the highest-signal paths. Raises GitHubRateLimited.
+    """
+    coverage = {"files_examined": 0, "files_total": 0, "truncated": False,
+                "skipped_binary": 0, "skipped_oversize": 0, "fetch_failed": 0}
+    tree_entries, tree_truncated = _fetch_tree(owner, repo, branch, token=token)
+    if tree_entries is None:
+        # Tree API unavailable: fall back to core+workflow paths, marked
+        # truncated so the verdict cannot claim SAFE on partial sight.
+        tree_entries = [(p, 0) for p in CORE_FILES]
+        tree_truncated = True
+        tree_entries += [(p, 0) for p in _list_workflows(owner, repo, branch)]
+
+    coverage["files_total"] = len(tree_entries)
+    coverage["truncated"] = tree_truncated
+
+    ordered = sorted(tree_entries, key=lambda e: _priority_key(e[0]))
+    to_fetch: list[str] = []
+    total_bytes = 0
+    for path, size in ordered:
+        if _looks_binary(path, size):
+            coverage["skipped_binary"] += 1
+            continue
+        if size and size > MAX_FILE_BYTES:
+            coverage["skipped_oversize"] += 1
+            coverage["truncated"] = True
+            continue
+        if len(to_fetch) >= MAX_TREE_FILES or total_bytes + (size or 0) > MAX_TOTAL_BYTES:
+            coverage["truncated"] = True
+            continue
+        to_fetch.append(path)
+        total_bytes += size or 0
+
+    file_map: dict[str, str] = {}
+    files_seen: list[str] = []
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        results = list(pool.map(
+            lambda p: (p, _safe_fetch(owner, repo, p, branch, token=token)),
+            to_fetch,
+        ))
+    for path, outcome in results:
+        if outcome == "RATE_LIMIT":
+            raise GitHubRateLimited()
+        if outcome is not None:
+            if "\x00" in outcome[:4096]:
+                coverage["skipped_binary"] += 1
+                continue
+            file_map[path] = outcome  # type: ignore[assignment]
+            files_seen.append(path)
+        else:
+            coverage["fetch_failed"] += 1
+            coverage["truncated"] = True
+    coverage["files_examined"] = len(files_seen)
+    return file_map, files_seen, coverage
+
+
 def scan_repo(repo_input: str, token: str | None = None) -> dict[str, Any]:
     owner, repo, err = normalize_repo(repo_input)
     if err:
         code = "HOST_MISMATCH" if err.startswith("HOST_MISMATCH") else "INVALID_INPUT"
         return {"ok": False, "error": code, "message": err}
 
-    effective_token = token or _GITHUB_TOKEN
+    # Token read at call time (not only import time) so a container
+    # GITHUB_TOKEN/GH_TOKEN always lifts the API rung off the shared
+    # unauthenticated 60/hr quota (Dec 18 F4: express/lodash died on
+    # that quota after the clone rung timed out).
+    effective_token = (
+        token
+        or os.environ.get("GITHUB_PERSONAL_ACCESS_TOKEN")
+        or os.environ.get("GITHUB_TOKEN")
+        or os.environ.get("GH_TOKEN")
+        or _GITHUB_TOKEN
+    )
     try:
         meta_r = _gh_get(f"{GITHUB_API}/repos/{owner}/{repo}", token=effective_token)
     except requests.RequestException:
@@ -1182,85 +1338,63 @@ def scan_repo(repo_input: str, token: str | None = None) -> dict[str, Any]:
     default_branch = meta.get("default_branch") or "main"
     head_sha, head_timestamp = _fetch_head(owner, repo, default_branch, token=effective_token)
 
+    # Quota honesty: if GitHub already reports an exhausted quota,
+    # say so instead of burning the scan into a partial failure.
+    if str(meta_r.headers.get("X-RateLimit-Remaining", "")).strip() == "0":
+        return {
+            "ok": False, "error": "RATE_LIMIT",
+            "message": (
+                "GitHub API rate limit is exhausted for this service. "
+                "Retry after the quota resets, or resubmit with a "
+                "per-request GitHub token / archive upload."
+            ),
+        }
+
     file_map: dict[str, str] = {}
     files_seen: list[str] = []
-    wf_paths: list[str] = []
     coverage = {"files_examined": 0, "files_total": 0, "truncated": False,
                 "skipped_binary": 0, "skipped_oversize": 0, "fetch_failed": 0}
 
-    # Full-tree examination (audit fix #2): enumerate the recursive git tree
-    # and examine every text file within explicit caps. Core/config/CI files
-    # are fetched first so a truncated examination still sees the highest-
-    # signal paths — and truncation yields INCONCLUSIVE, never SAFE.
+    # Batched fetch first (Dec 18 F4): the tarball endpoint returns
+    # the whole tree in ONE API request, where the Contents API
+    # costs one request per file and dies on the unauthenticated
+    # 60/hr quota for any mid-size repo. The tree+contents path
+    # remains as fallback when the tarball is unavailable/oversize.
     try:
-        tree_entries, tree_truncated = _fetch_tree(owner, repo, default_branch, token=effective_token)
-        if tree_entries is None:
-            # Tree API unavailable: fall back to core+workflow paths, marked
-            # truncated so the verdict cannot claim SAFE on partial sight.
-            tree_entries = [(p, 0) for p in CORE_FILES]
-            tree_truncated = True
-            wf_paths = _list_workflows(owner, repo, default_branch)
-            tree_entries += [(p, 0) for p in wf_paths]
-
-        coverage["files_total"] = len(tree_entries)
-        coverage["truncated"] = tree_truncated
-
-        def _priority(entry):
-            path = entry[0]
-            if path in CORE_FILES or path.startswith(".github/workflows/"):
-                return 0
-            if "/" not in path:
-                return 1
-            return 2
-
-        ordered = sorted(tree_entries, key=_priority)
-        to_fetch: list[str] = []
-        total_bytes = 0
-        for path, size in ordered:
-            if _looks_binary(path, size):
-                coverage["skipped_binary"] += 1
-                continue
-            if size and size > MAX_FILE_BYTES:
-                coverage["skipped_oversize"] += 1
-                coverage["truncated"] = True
-                continue
-            if len(to_fetch) >= MAX_TREE_FILES or total_bytes + (size or 0) > MAX_TOTAL_BYTES:
-                coverage["truncated"] = True
-                continue
-            to_fetch.append(path)
-            total_bytes += size or 0
-
-        rate_limited = False
-        with ThreadPoolExecutor(max_workers=8) as pool:
-            results = list(pool.map(
-                lambda p: (p, _safe_fetch(owner, repo, p, default_branch, token=effective_token)),
-                to_fetch,
-            ))
-        for path, outcome in results:
-            if outcome == "RATE_LIMIT":
-                rate_limited = True
-                break
-            if outcome is not None:
-                if "\x00" in outcome[:4096]:
-                    coverage["skipped_binary"] += 1
-                    continue
-                file_map[path] = outcome  # type: ignore[assignment]
-                files_seen.append(path)
-            else:
-                coverage["fetch_failed"] += 1
-                coverage["truncated"] = True
-
-        if rate_limited:
-            raise GitHubRateLimited()
-        coverage["files_examined"] = len(files_seen)
+        tarball_result = _fetch_via_tarball(owner, repo, default_branch, token=effective_token)
+        if tarball_result is not None:
+            file_map, files_seen, coverage = tarball_result
+        else:
+            file_map, files_seen, coverage = _fetch_via_tree_api(
+                owner, repo, default_branch, token=effective_token)
     except GitHubRateLimited:
         return {
             "ok": False,
             "error": "RATE_LIMIT",
             "message": (
                 "GitHub API rate limit reached partway through the scan. "
-                "Wait a minute and try again, or use the sample scan."
+                "Wait a minute and try again, or resubmit with a "
+                "per-request GitHub token / archive upload."
             ),
+        }
+
+    if coverage["files_examined"] == 0:
+        # Zero examined files is not a verdict (rail contract: an
+        # ok:true result must never carry files_examined=0 — the
+        # Dec 18 canonical-shape defect sold exactly that). Report
+        # an honest failure: retryable when fetches failed, a plain
+        # no-examinable-files outcome for empty/binary-only repos.
+        retryable = coverage.get("fetch_failed", 0) > 0
+        return {
+            "ok": False,
+            "error": "NO_EXAMINABLE_FILES",
+            "message": (
+                "RepoGuard reached the repository but could not examine "
+                "any file in it (empty repository, binary/oversize-only "
+                "contents, or fetch failures). No verdict is claimed."
+            ),
+            "coverage": coverage,
+            "retryable": retryable,
         }
 
     findings, signals = _run_checks(file_map)

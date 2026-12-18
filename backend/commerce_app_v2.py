@@ -8,8 +8,10 @@ import time
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 import app as legacy
 from commerce_contracts import provider_capabilities, remediation_view, safe_to_ship_view
@@ -56,10 +58,10 @@ from launch_security import (
     provider_allowed_in_launch,
 )
 from product_catalog import PRODUCTS, discovery_catalog, get_product
-from persistent_scan_cache import get as persistent_cache_get, put as persistent_cache_put, stats as persistent_cache_stats
+from persistent_scan_cache import get as persistent_cache_get, get_by_cache_key as persistent_cache_get_by_key, put as persistent_cache_put, stats as persistent_cache_stats
 from provenance import build_attestation, build_provenance
 from provider_scanner import scan_repo_provider
-from source_adapters import credentials_configured, normalize_provider_key, repo_head_identity
+from source_adapters import build_clone_url, credentials_configured, detect_provider_from_url, normalize_provider_key, repo_head_identity
 from payment_guard import PaidRouteRefusalMiddleware, validate_payment_config
 from source_resolution import redact, resolve_and_scan
 
@@ -210,13 +212,51 @@ class RepoCredentials(BaseModel):
 
 
 class RepoRequest(BaseModel):
-    repo: str = Field(default="", max_length=2048)
+    # `repo` accepts null/omitted/"" interchangeably (Dec 18 F1): the
+    # rail forwards repo:null for files/archive/source_url shapes,
+    # and a non-optional str rejected those canonical shapes with a
+    # pydantic 422 that was laundered into a paid 0/0 INCONCLUSIVE.
+    repo: str | None = Field(default="", max_length=2048)
     provider: str | None = Field(default=None, max_length=64)
     source_url: str | None = Field(default=None, max_length=2048)
     archive_b64: str | None = Field(default=None, max_length=20_000_000)
     files: list[dict[str, Any]] | None = None
     credentials: RepoCredentials | None = None
     ref: str | None = Field(default=None, max_length=200)
+
+    @field_validator("repo", mode="before")
+    @classmethod
+    def _repo_null_is_absent(cls, value: Any) -> Any:
+        return "" if value is None else value
+
+
+@app.exception_handler(RequestValidationError)
+async def _request_validation_handler(request: Request, exc: RequestValidationError):
+    """Internal-contract validation failures surface as 5xx (F1).
+
+    On /internal/* a shape the service cannot parse is a contract
+    bug between rail and service — the rail must record a delivery
+    failure (502 + credit), never a delivered INCONCLUSIVE. Direct
+    buyer routes keep the standard 422 validation response.
+    Error detail carries locations/types only, never echoed input
+    (inputs may contain credentials or archive payloads).
+    """
+    if request.url.path.startswith("/internal/"):
+        return JSONResponse(
+            status_code=502,
+            content={
+                "detail": {
+                    "error": "CONTRACT_ERROR",
+                    "cause": "VALIDATION_ERROR",
+                    "message": "Internal request failed contract validation.",
+                    "fields": [
+                        {"loc": [str(p) for p in e.get("loc", [])], "type": e.get("type")}
+                        for e in exc.errors()
+                    ],
+                }
+            },
+        )
+    return JSONResponse(status_code=422, content={"detail": jsonable_encoder(exc.errors())})
 
 
 class VerifyCommitRequest(RepoRequest):
@@ -496,27 +536,152 @@ def _identity(provider: str, repo: str) -> tuple[str, str | None, str]:
         raise HTTPException(status_code=503, detail={"error": "ADAPTER_RUNTIME_ERROR", "message": str(exc)}) from exc
 
 
-def _run_canonical_scan(body: RepoRequest, sku: str, request: Request | None = None) -> dict[str, Any]:
-    _begin_fulfillment(request)
-    if not SCAN_CONCURRENCY_GATE.try_acquire():
-        _fail_fulfillment(request, "SCAN_CAPACITY_EXHAUSTED", retryable=True)
-        emit_alert(
-            "SCAN_CAPACITY_EXHAUSTED",
-            severity="WARNING",
-            component="scanner",
-            transaction_id=_transaction_id(request),
-            retryable=True,
-        )
+# ─── Scan error taxonomy (Dec 18 F1/F2) ─────────────────────────────────────
+# Only access-class outcomes deliver as a paid INCONCLUSIVE-with-unlock
+# (HTTP 422, error REPOSITORY_ACCESS_REQUIRED). Retryable engine/provider
+# failures are 503. Everything else is a contract/input error: on the
+# rail-internal channel it surfaces as 502 so the rail records a delivery
+# failure + service credit — never a silent 0/0 INCONCLUSIVE; on direct
+# buyer routes it stays a buyer-facing 422 (no fulfillment, no charge).
+_ACCESS_ERRORS = {
+    "REPOSITORY_ACCESS_REQUIRED",
+    "REPO_NOT_PUBLIC_OR_INACCESSIBLE",
+    "PROVIDER_AUTH_REQUIRED",
+    "BLOCKED",
+    "UNSAFE_REPOSITORY_DESTINATION",
+}
+_RETRYABLE_ERRORS = {
+    "NETWORK_ERROR", "RATE_LIMIT", "GITHUB_ERROR",
+    "PROVIDER_TIMEOUT", "SCAN_ERROR", "SCAN_CAPACITY_EXHAUSTED",
+}
+_DEFAULT_UNLOCK = [
+    "Resubmit with a per-request read-only token for this repository "
+    "(GitHub fine-grained PAT / GitHub App installation token, GitLab "
+    "project access token, or Bitbucket app password). Tokens are used "
+    "for this request only and are never stored or logged.",
+    "Or resubmit with archive_b64: a zip or tar.gz of the repository "
+    "contents (the universal fallback — works for any host, including "
+    "self-hosted and offline repositories).",
+    "Or make the repository public / grant the RepoGuard GitHub App "
+    "installation access to it, then resubmit the URL.",
+]
+
+
+def _raise_for_scan_error(result: dict[str, Any], provider: str | None,
+                          credentials: dict | None, channel: str) -> None:
+    """Map an engine ok:false result to the HTTP taxonomy above."""
+    error_code = str(result.get("error") or "SCAN_FAILED")
+    message = redact(result.get("message"), credentials)
+    if error_code in _RETRYABLE_ERRORS or (
+            error_code == "NO_EXAMINABLE_FILES" and result.get("retryable")):
+        if provider:
+            PROVIDER_CIRCUIT_BREAKER.record_failure(provider)
         raise HTTPException(
             status_code=503,
-            detail={
-                "error": "SCAN_CAPACITY_EXHAUSTED",
-                "message": "RepoGuard scan capacity is temporarily full. Retry shortly.",
-            },
+            detail={"error": error_code, "message": message},
             headers={"Retry-After": "2"},
         )
+    if error_code in _ACCESS_ERRORS:
+        detail: dict[str, Any] = {
+            "error": "REPOSITORY_ACCESS_REQUIRED",
+            "message": message,
+            "unlock": result.get("unlock") or _DEFAULT_UNLOCK,
+        }
+        if error_code != "REPOSITORY_ACCESS_REQUIRED":
+            detail["cause"] = error_code
+        if result.get("resolution"):
+            detail["resolution"] = result["resolution"]
+        raise HTTPException(status_code=422, detail=detail)
+    # Contract/input class (INVALID_INPUT, INVALID_ARCHIVE, HOST_MISMATCH,
+    # NO_EXAMINABLE_FILES non-retryable, unknown codes, ...).
+    if channel == "rail_internal":
+        raise HTTPException(
+            status_code=502,
+            detail={
+                "error": "CONTRACT_ERROR",
+                "cause": error_code,
+                "message": message,
+            },
+        )
+    detail = {"error": error_code, "message": message}
+    if result.get("unlock"):
+        detail["unlock"] = result["unlock"]
+    if result.get("resolution"):
+        detail["resolution"] = result["resolution"]
+    raise HTTPException(status_code=422, detail=detail)
+
+
+def _probe_cache(body: RepoRequest) -> dict[str, Any]:
+    """Cache identity + lookup, performed BEFORE gate acquisition (F2).
+
+    Cache hits must never occupy a scan gate slot: in Dec 18 Burst B
+    the gate was acquired first, so sub-second cache-hit scans queued
+    behind ~24 s enumerations and settled-undelivered. Cache identity
+    is only meaningful for public, non-credentialed, URL/shorthand-
+    addressed repositories; credentialed and archive/inline scans are
+    never cached and never served from cache (tenant isolation).
+    """
+    credentials = _credentials_dict(body)
+    ctx: dict[str, Any] = {
+        "credentials": credentials,
+        "credentialed": credentials is not None,
+        "has_archive": bool(body.archive_b64 or body.files),
+        "provider": _provider_key(body.provider) if body.provider else None,
+        "repo_key": None,
+        "head_sha": None,
+        "identity_url": None,
+        "cached": None,
+    }
+    if ctx["credentialed"] or ctx["has_archive"] or not (body.repo or body.source_url):
+        return ctx
+    provider = ctx["provider"]
+    if provider is None and body.source_url:
+        provider = detect_provider_from_url(body.source_url)
     try:
-        return _run_canonical_scan_acquired(body, sku)
+        provider = _require_active_provider(provider or "github")
+    except HTTPException:
+        provider = provider  # ladder decides; cache identity is optional
+    ctx["provider"] = provider
+    if provider:
+        try:
+            repo_key, head_sha, identity_url = _identity(provider, body.source_url or body.repo)
+        except HTTPException:
+            repo_key = head_sha = identity_url = None
+        ctx["repo_key"], ctx["head_sha"], ctx["identity_url"] = repo_key, head_sha, identity_url
+        if repo_key and head_sha:
+            ctx["cached"] = persistent_cache_get(repo_key, head_sha)
+    return ctx
+
+
+def _run_canonical_scan(body: RepoRequest, sku: str, request: Request | None = None,
+                        channel: str = "direct") -> dict[str, Any]:
+    _begin_fulfillment(request)
+    try:
+        ctx = _probe_cache(body)
+        if ctx["cached"] is not None:
+            # Fast lane: cache hits never touch the concurrency gate.
+            return _scan_with_ctx(body, sku, ctx, channel)
+        if not SCAN_CONCURRENCY_GATE.try_acquire():
+            _fail_fulfillment(request, "SCAN_CAPACITY_EXHAUSTED", retryable=True)
+            emit_alert(
+                "SCAN_CAPACITY_EXHAUSTED",
+                severity="WARNING",
+                component="scanner",
+                transaction_id=_transaction_id(request),
+                retryable=True,
+            )
+            raise HTTPException(
+                status_code=503,
+                detail={
+                    "error": "SCAN_CAPACITY_EXHAUSTED",
+                    "message": "RepoGuard scan capacity is temporarily full. Retry shortly.",
+                },
+                headers={"Retry-After": str(SCAN_CONCURRENCY_GATE.retry_after_s())},
+            )
+        try:
+            return _scan_with_ctx(body, sku, ctx, channel)
+        finally:
+            SCAN_CONCURRENCY_GATE.release()
     except HTTPException as exc:
         _fail_fulfillment(request, str((exc.detail or {}).get("error", "SCAN_FAILED")) if isinstance(exc.detail, dict) else "SCAN_FAILED", retryable=exc.status_code >= 500)
         raise
@@ -531,8 +696,6 @@ def _run_canonical_scan(body: RepoRequest, sku: str, request: Request | None = N
             detail={"exception_type": type(exc).__name__},
         )
         raise
-    finally:
-        SCAN_CONCURRENCY_GATE.release()
 
 
 def _credentials_dict(body: RepoRequest) -> dict | None:
@@ -547,34 +710,23 @@ def _credentials_dict(body: RepoRequest) -> dict | None:
     return creds if (creds.get("token") or creds.get("installation_id")) else None
 
 
-def _run_canonical_scan_acquired(body: RepoRequest, sku: str) -> dict[str, Any]:
+def _scan_with_ctx(body: RepoRequest, sku: str, ctx: dict[str, Any],
+                   channel: str = "direct") -> dict[str, Any]:
+    """Execute (or serve from cache) and finalize one canonical scan.
+
+    The caller owns gate acquisition: cache hits arrive here without
+    a gate slot, cache misses with one held. Error mapping follows
+    the F1 taxonomy in _raise_for_scan_error.
+    """
     started = time.monotonic()
-    credentials = _credentials_dict(body)
-    credentialed = credentials is not None
-    has_archive = bool(body.archive_b64 or body.files)
-    provider = _provider_key(body.provider) if body.provider else None
+    credentials = ctx["credentials"]
+    credentialed = ctx["credentialed"]
+    has_archive = ctx["has_archive"]
+    provider = ctx["provider"]
+    repo_key, head_sha, identity_url = ctx["repo_key"], ctx["head_sha"], ctx["identity_url"]
 
-    # Cache identity is only meaningful for public, non-credentialed,
-    # URL/shorthand-addressed repositories. Credentialed and archive scans
-    # are never cached and never served from cache (tenant isolation).
-    repo_key = head_sha = identity_url = None
-    cache_hit = False
-    result = None
-    if not credentialed and not has_archive and (body.repo or body.source_url):
-        try:
-            provider = _require_active_provider(body.provider or "github") if not body.source_url else provider
-        except HTTPException:
-            provider = provider  # ladder decides; cache identity is optional
-        if provider:
-            try:
-                repo_key, head_sha, identity_url = _identity(provider, body.source_url or body.repo)
-            except HTTPException:
-                repo_key = head_sha = identity_url = None
-            cached = persistent_cache_get(repo_key, head_sha) if (repo_key and head_sha) else None
-            if cached is not None:
-                result = cached
-                cache_hit = True
-
+    result = ctx["cached"]
+    cache_hit = result is not None
     if result is None:
         try:
             result = resolve_and_scan(
@@ -604,21 +756,26 @@ def _run_canonical_scan_acquired(body: RepoRequest, sku: str) -> dict[str, Any]:
 
     if not isinstance(result, dict):
         raise HTTPException(status_code=502, detail={"error": "INVALID_SCAN_RESULT", "provider": provider})
+    if result.get("ok"):
+        # Backstop for the rail contract: ok:true must never carry
+        # files_examined=0 (a paid verdict on zero examined files).
+        coverage = result.get("coverage") or {}
+        examined = coverage.get("files_examined")
+        if examined is None:
+            examined = len(result.get("filesScanned") or [])
+        if int(examined or 0) == 0:
+            result = {
+                "ok": False,
+                "error": "NO_EXAMINABLE_FILES",
+                "message": (
+                    "RepoGuard reached the repository but could not examine "
+                    "any file in it. No verdict is claimed."
+                ),
+                "coverage": coverage,
+                "retryable": int(coverage.get("fetch_failed") or 0) > 0,
+            }
     if result.get("ok") is False:
-        error_code = str(result.get("error") or "SCAN_FAILED")
-        if error_code in {"NETWORK_ERROR", "RATE_LIMIT", "GITHUB_ERROR", "PROVIDER_TIMEOUT", "SCAN_ERROR"} and provider:
-            PROVIDER_CIRCUIT_BREAKER.record_failure(provider)
-        retryable = error_code in {"NETWORK_ERROR", "RATE_LIMIT", "GITHUB_ERROR", "PROVIDER_TIMEOUT", "SCAN_ERROR"}
-        detail: dict[str, Any] = {"error": error_code, "message": redact(result.get("message"), credentials)}
-        if result.get("unlock"):
-            detail["unlock"] = result["unlock"]
-        if result.get("resolution"):
-            detail["resolution"] = result["resolution"]
-        raise HTTPException(
-            status_code=503 if retryable else 422,
-            detail=detail,
-            headers={"Retry-After": "2"} if retryable else None,
-        )
+        _raise_for_scan_error(result, provider, credentials, channel)
 
     provider = str(result.get("provider") or provider or "github")
     result_repo = result.get("repo") if isinstance(result.get("repo"), dict) else {}
@@ -915,25 +1072,16 @@ def _require_rail_internal(request: Request) -> str:
 def internal_repo_scan(body: RepoRequest, request: Request):
     """Rail-internal scan delivery: same canonical engine, no second charge.
 
-    Runs the acquired scan path directly (concurrency gate + cache +
-    provenance), skipping the payment-operations boundary because the rail
-    already settled and issued the passport. Access outcomes surface as
-    the same 422 detail the paid route returns; engine failures stay 503.
+    Runs the canonical scan path (cache fast-lane, then concurrency
+    gate + provenance), skipping the payment-operations boundary
+    because the rail already settled and issued the passport. Error
+    taxonomy (rail contract): ONLY 422 REPOSITORY_ACCESS_REQUIRED
+    (with unlock guidance) is a delivered paid answer; retryable
+    failures are 503; contract/input errors are 502 — the rail
+    records those as delivery failures with service credit.
     """
     settlement_tx = _require_rail_internal(request)
-    if not SCAN_CONCURRENCY_GATE.try_acquire():
-        raise HTTPException(
-            status_code=503,
-            detail={
-                "error": "SCAN_CAPACITY_EXHAUSTED",
-                "message": "RepoGuard scan capacity is temporarily full. Retry shortly.",
-            },
-            headers={"Retry-After": "2"},
-        )
-    try:
-        scan = _run_canonical_scan_acquired(body, "repo_scan")
-    finally:
-        SCAN_CONCURRENCY_GATE.release()
+    scan = _run_canonical_scan(body, "repo_scan", None, channel="rail_internal")
     record_event(
         "product_fulfilled",
         status_code=200,
@@ -962,6 +1110,82 @@ def internal_repo_scan(body: RepoRequest, request: Request):
         "provenance": scan["provenance"],
         "result": scan["result"],
     }
+
+
+def _truthy(value: str | None) -> bool:
+    return (value or "").strip().lower() in {"1", "true", "yes", "on"}
+
+
+@app.get("/internal/repoguard/capacity", include_in_schema=False)
+def internal_capacity(
+    request: Request,
+    repo: str | None = None,
+    source_url: str | None = None,
+    provider: str | None = None,
+    has_files: str | None = None,
+    has_archive: str | None = None,
+    credentialed: str | None = None,
+    head_sha: str | None = None,
+    cache_key: str | None = None,
+):
+    """Pre-settlement admission probe for the rail (Dec 18 F2).
+
+    Contract (rail leg consumes exactly this):
+      GET /internal/repoguard/capacity?repo=&source_url=&provider=
+          &has_files=&has_archive=&credentialed=
+      - Secret-gated like scan: missing/wrong secret -> 404.
+      - 200 {"accept": true, "cache_hit": bool, "gate": {...}} when
+        a gate slot is free OR the probed request would be served
+        from the scan cache (cache hits bypass the gate).
+      - 503 {"accept": false, "retry_after_s": int, "cache_hit":
+        false, "gate": {...}} + Retry-After header when saturated
+        and not a cache hit. The rail must refuse BEFORE settlement
+        (uncharged, retryable) on this answer.
+      - Parameterless calls answer from gate state alone (health
+        probe): cache_hit=false.
+      - Cache probe: has_files/has_archive/credentialed requests are
+        never cache-served. Otherwise the probe resolves the repo
+        HEAD (short-timeout ls-remote) and checks the persistent
+        cache; optional head_sha / cache_key params skip resolution
+        when the caller already knows them. Probe failures degrade
+        to cache_hit=false — the gate state still decides.
+    """
+    _require_rail_internal(request)
+    cache_hit = False
+    try:
+        if not (_truthy(has_files) or _truthy(has_archive) or _truthy(credentialed)):
+            if cache_key:
+                cache_hit = persistent_cache_get_by_key(cache_key) is not None
+            elif repo or source_url:
+                target = source_url or repo or ""
+                prov = _provider_key(provider) if provider else (
+                    detect_provider_from_url(target) or "github")
+                if head_sha:
+                    ref = build_clone_url(prov, target)
+                    cache_hit = persistent_cache_get(
+                        f"{ref.provider}:{ref.repository_id}", head_sha) is not None
+                else:
+                    repo_key, head, _url = repo_head_identity(prov, target, timeout=6)
+                    cache_hit = bool(head) and persistent_cache_get(repo_key, head) is not None
+    except Exception:
+        cache_hit = False  # probe failure: gate state decides
+
+    available = SCAN_CONCURRENCY_GATE.available()
+    payload: dict[str, Any] = {
+        "accept": bool(cache_hit or available > 0),
+        "cache_hit": bool(cache_hit),
+        "gate": {
+            "in_use": SCAN_CONCURRENCY_GATE.in_use(),
+            "limit": MAX_CONCURRENT_SCANS,
+            "available": available,
+        },
+    }
+    if payload["accept"]:
+        return payload
+    retry_after = SCAN_CONCURRENCY_GATE.retry_after_s()
+    payload["retry_after_s"] = retry_after
+    return JSONResponse(status_code=503, content=payload,
+                        headers={"Retry-After": str(retry_after)})
 
 
 @app.post("/v1/repoguard/explain")

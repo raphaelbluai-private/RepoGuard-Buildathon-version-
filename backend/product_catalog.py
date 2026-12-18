@@ -36,7 +36,9 @@ PRODUCTS = {
     "repo_scan": Product(
         sku="repo_scan",
         endpoint="/v1/repoguard/scan",
-        price_usd="0.07",
+        # v2 competitive price (Melvin's Dec 17 ruling; rail price
+        # '500000' atomic). Was $0.07 hosted (Dec 18 R8 failure).
+        price_usd="0.50",
         purpose="Run the full deterministic readiness and security scan.",
         includes_safe_to_ship=True,
         returns_full_findings=True,
