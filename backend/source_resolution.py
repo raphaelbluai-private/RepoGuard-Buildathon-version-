@@ -43,7 +43,9 @@ from source_adapters import (
     detect_provider_from_url,
     fetch_snapshot,
     normalize_provider_key,
+    _auth_header,
     _is_binary_path,
+    _validate_destination_ips,
 )
 from provider_scanner import scan_snapshot
 
@@ -171,11 +173,8 @@ def _snapshot_from_members(members: list[tuple[str, bytes]], repository_id: str)
     }
 
 
-def snapshot_from_archive(archive_b64: str, repository_id: str = "uploaded-repository") -> dict[str, Any]:
-    try:
-        raw = base64.b64decode(archive_b64, validate=True)
-    except Exception:
-        return {"ok": False, "error": "INVALID_ARCHIVE", "message": "archive_b64 is not valid base64."}
+def _members_from_archive_bytes(raw: bytes) -> list[tuple[str, bytes]] | dict[str, Any]:
+    """Parse zip/tar bytes into safe members, or return an error dict."""
     if len(raw) > MAX_ARCHIVE_BYTES:
         return {"ok": False, "error": "ARCHIVE_TOO_LARGE",
                 "message": f"Archive exceeds {MAX_ARCHIVE_BYTES} bytes decoded."}
@@ -222,7 +221,114 @@ def snapshot_from_archive(archive_b64: str, repository_id: str = "uploaded-repos
                 "message": f"Archive could not be read: {type(exc).__name__}."}
     if not members:
         return {"ok": False, "error": "INVALID_ARCHIVE", "message": "Archive contains no files."}
+    return members
+
+
+def snapshot_from_archive(archive_b64: str, repository_id: str = "uploaded-repository") -> dict[str, Any]:
+    try:
+        raw = base64.b64decode(archive_b64, validate=True)
+    except Exception:
+        return {"ok": False, "error": "INVALID_ARCHIVE", "message": "archive_b64 is not valid base64."}
+    members = _members_from_archive_bytes(raw)
+    if isinstance(members, dict):
+        return members
     return _snapshot_from_members(members, repository_id)
+
+
+# ─── Provider archive rung (GitLab / Bitbucket) ──────────────────────────────
+#
+# Dec 18 hosted re-probe: GitLab/Bitbucket smart-HTTP clone negotiation
+# pauses exceed the git low-speed abort window and every clone attempt
+# dies, while the providers' archive endpoints answer in 1–3 s. The
+# archive rung downloads the provider's tar.gz snapshot over plain
+# HTTPS (no pack negotiation), behind the same SSRF boundary as clone:
+# every hop (initial + redirects) is destination-IP validated, HTTPS
+# port 443 only, size-capped, and parsed by the same safe member
+# parser as buyer-uploaded archives. Clone remains the fallback.
+
+_ARCHIVE_PROVIDERS = {"gitlab", "bitbucket"}
+_ARCHIVE_TIMEOUT_S = 60
+_ARCHIVE_MAX_REDIRECTS = 3
+
+
+def _provider_archive_url(provider: str, target: str, git_ref: str | None) -> tuple[str, str, str]:
+    """Return (archive_url, repository_id, repository_url)."""
+    from urllib.parse import quote
+
+    ref = build_clone_url(provider, target)
+    host = urlparse(ref.clone_url).hostname or ""
+    sha = git_ref or "HEAD"
+    if provider == "gitlab":
+        project = quote(ref.repository_id, safe="")
+        url = f"https://{host}/api/v4/projects/{project}/repository/archive.tar.gz?sha={quote(sha, safe='')}"
+    elif provider == "bitbucket":
+        url = f"https://{host}/{ref.repository_id}/get/{quote(sha, safe='')}.tar.gz"
+    else:
+        raise ValueError(f"provider {provider} has no archive rung")
+    return url, ref.repository_id, ref.repository_url
+
+
+def _download_archive(url: str, headers: dict[str, str]) -> bytes:
+    """SSRF-bounded archive download: validate every hop, cap size."""
+    import requests
+
+    current = url
+    for _hop in range(_ARCHIVE_MAX_REDIRECTS + 1):
+        parsed = urlparse(current)
+        if parsed.scheme != "https" or (parsed.port or 443) != 443 or not parsed.hostname:
+            raise ValueError("Archive destination must be HTTPS port 443")
+        _validate_destination_ips(parsed.hostname)
+        resp = requests.get(current, headers=headers, timeout=_ARCHIVE_TIMEOUT_S,
+                            stream=True, allow_redirects=False)
+        if resp.status_code in {301, 302, 303, 307, 308}:
+            location = resp.headers.get("Location") or ""
+            resp.close()
+            if not location:
+                raise RuntimeError("Archive redirect without Location")
+            from urllib.parse import urljoin
+            current = urljoin(current, location)
+            continue
+        if resp.status_code != 200:
+            status = resp.status_code
+            resp.close()
+            raise RuntimeError(f"Archive download returned HTTP {status}")
+        chunks: list[bytes] = []
+        total = 0
+        for chunk in resp.iter_content(chunk_size=65536):
+            total += len(chunk)
+            if total > MAX_ARCHIVE_BYTES:
+                resp.close()
+                raise RuntimeError("ARCHIVE_TOO_LARGE")
+            chunks.append(chunk)
+        resp.close()
+        return b"".join(chunks)
+    raise RuntimeError("Archive download exceeded redirect limit")
+
+
+def fetch_provider_archive(provider: str, target: str,
+                           credentials: dict | None = None,
+                           git_ref: str | None = None) -> dict[str, Any]:
+    """Provider archive snapshot for GitLab/Bitbucket (Dec 18 fix)."""
+    url, repository_id, repository_url = _provider_archive_url(provider, target, git_ref)
+    headers = {"User-Agent": "RepoGuard/2.2", "Accept": "application/octet-stream"}
+    auth = _auth_header(provider, credentials)
+    if auth:
+        headers["Authorization"] = auth.split(": ", 1)[1] if ": " in auth else auth
+    raw = _download_archive(url, headers)
+    members = _members_from_archive_bytes(raw)
+    if isinstance(members, dict):
+        return members
+    snapshot = _snapshot_from_members(members, repository_id)
+    snapshot["provider"] = provider
+    snapshot["repository_url"] = repository_url
+    snapshot["visibility"] = "authenticated" if auth else "public"
+    snapshot["credentialed"] = bool(credentials)
+    snapshot["metadata"] = {
+        "adapter_version": f"{provider}-archive-1.0.0",
+        "archive_digest": snapshot["metadata"]["archive_digest"],
+        "archive_bytes": len(raw),
+    }
+    return snapshot
 
 
 def snapshot_from_files(files: list[dict], repository_id: str = "inline-files") -> dict[str, Any]:
@@ -370,6 +476,27 @@ def resolve_and_scan(
         }
 
     effective_provider = declared or detected or ("generic_git" if is_url else "github")
+
+    # Rung 1c: provider archive download (GitLab/Bitbucket). Plain
+    # HTTPS tar.gz snapshot — no smart-HTTP pack negotiation, so the
+    # negotiation-pause failure class that killed hosted GitLab/
+    # Bitbucket clones (Dec 18 re-probe) cannot occur. Falls through
+    # to the clone ladder on any failure.
+    if effective_provider in _ARCHIVE_PROVIDERS:
+        try:
+            snapshot = fetch_provider_archive(
+                effective_provider, target, credentials=creds, git_ref=git_ref)
+            if snapshot.get("ok"):
+                _attempt("provider_archive", "ok")
+                result = scan_snapshot(snapshot)
+                result["resolution"] = {"rung": "provider_archive", "attempts": attempts}
+                return result
+            _attempt("provider_archive", "failed",
+                     snapshot.get("message") or snapshot.get("error") or "")
+        except ValueError as exc:
+            _attempt("provider_archive", "rejected", str(exc))
+        except Exception as exc:  # download/parse failure → clone ladder
+            _attempt("provider_archive", "failed", f"{type(exc).__name__}: {exc}")
 
     # Rungs 2-4: provider clone (credentialed → public → generic).
     rungs: list[tuple[str, str, dict | None]] = []

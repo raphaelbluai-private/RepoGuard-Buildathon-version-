@@ -426,11 +426,17 @@ def _git_env(provider: str, clone_url: str | None = None, credentials: dict | No
         configs.append(("http.followRedirects", "false"))
         # Fail fast on blackholed connections (dead IPv6 route, silent
         # egress drop): abort when throughput stays under 1 KB/s for
-        # 20 s instead of burning the full clone timeout in a scan
-        # gate slot (Dec 18: GitLab/Bitbucket failures stretched to
-        # ~43 s of gate occupancy).
+        # 60 s instead of burning the full clone timeout in a scan
+        # gate slot. The window was 20 s until Dec 18 hosted re-probe
+        # evidence showed GitLab/Bitbucket smart-HTTP negotiation
+        # pauses (ref listing / pack negotiation) exceed 20 s at
+        # <1 KB/s and the abort killed every clone attempt ("curl 28
+        # Operation too slow... expected flush after ref listing")
+        # while plain clones of the same repos finish in <10 s. 60 s
+        # lets negotiation pauses survive; a true blackhole still
+        # aborts well inside the 120 s clone timeout.
         configs.append(("http.lowSpeedLimit", "1000"))
-        configs.append(("http.lowSpeedTime", "20"))
+        configs.append(("http.lowSpeedTime", "60"))
     if configs:
         env["GIT_CONFIG_COUNT"] = str(len(configs))
         for index, (key, value) in enumerate(configs):
