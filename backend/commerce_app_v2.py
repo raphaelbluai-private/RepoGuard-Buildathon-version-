@@ -10,7 +10,7 @@ from typing import Any
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field, field_validator
 
 import app as legacy
@@ -105,22 +105,118 @@ _CORS_HEADERS = (
 )
 
 
+# Public read surfaces (Dec 18, 2026 — RAPHAEL Oracle VR x402
+# Observatory): unauthenticated GETs any non-browser client can
+# already read; CORS governs browser readability, not access, so
+# these get permissive CORS. Everything else keeps the hardened
+# allowlist (REPOGUARD_CORS_ORIGINS). Internal-gated GETs
+# (operational-readiness, runtime-identity, payment metrics) are
+# deliberately NOT public reads.
+_CORS_PUBLIC_READ_PATHS = frozenset({"/v1/health", "/v1/repoguard/products"})
+
+
+def _cors_headers_for(path: str, origin: str | None) -> dict[str, str]:
+    """CORS response headers for a path/origin pair ({} = no CORS).
+
+    Internal endpoints never get CORS. Public reads get permissive
+    CORS; everything else keeps the hardened origin allowlist.
+    """
+    if path.startswith("/internal/"):
+        return {}
+    if path in _CORS_PUBLIC_READ_PATHS:
+        return {
+            "Access-Control-Allow-Origin": "*",
+            "Access-Control-Allow-Methods": "GET, OPTIONS",
+            "Access-Control-Allow-Headers": "Content-Type",
+            "Access-Control-Max-Age": "86400",
+        }
+    if origin and origin in cors_origins():
+        return {
+            "Access-Control-Allow-Origin": origin,
+            "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+            "Access-Control-Allow-Headers": "Content-Type, Authorization, Payment-Signature, PAYMENT-SIGNATURE",
+            # Browser x402 buyers must read the challenge/receipt
+            # headers cross-origin; without exposure the 402 is
+            # unreadable even for an allowlisted origin.
+            "Access-Control-Expose-Headers": "PAYMENT-REQUIRED, PAYMENT-RESPONSE",
+            "Vary": "Origin",
+        }
+    return {}
+
+
+def _cors_applies(request: Request) -> bool:
+    return bool(_cors_headers_for(request.url.path, request.headers.get("origin")))
+
+
 def _apply_hardened_cors(request: Request, response):
     for header in _CORS_HEADERS:
         if header in response.headers:
             del response.headers[header]
-
-    origin = request.headers.get("origin")
-    approved = cors_origins()
-    if origin and origin in approved:
-        response.headers["Access-Control-Allow-Origin"] = origin
-        response.headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
-        response.headers[
-            "Access-Control-Allow-Headers"
-        ] = "Content-Type, Authorization, Payment-Signature, PAYMENT-SIGNATURE"
-        vary = response.headers.get("Vary")
-        response.headers["Vary"] = f"{vary}, Origin" if vary else "Origin"
+    for name, value in _cors_headers_for(
+        request.url.path, request.headers.get("origin")
+    ).items():
+        if name == "Vary":
+            vary = response.headers.get("Vary")
+            response.headers["Vary"] = f"{vary}, Origin" if vary else "Origin"
+        else:
+            response.headers[name] = value
     return response
+
+
+class CorsBoundaryMiddleware:
+    """Outermost CORS layer (pure ASGI).
+
+    The payment middlewares are added after launch_security_boundary,
+    so they wrap it: 402 challenges and fail-closed 503 refusals
+    originate OUTSIDE the boundary's CORS application and would
+    reach browser buyers without CORS headers. This layer is added
+    last (outermost) and stamps the same hardened CORS decision on
+    every response start, including payment-layer short-circuits.
+    Preflights are answered here so they never reach the payment
+    layer. Non-HTTP scopes pass through untouched.
+    """
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope.get("type") != "http":
+            await self.app(scope, receive, send)
+            return
+        path = scope.get("path", "")
+        origin = None
+        for name, value in scope.get("headers", []):
+            if name == b"origin":
+                origin = value.decode("latin-1")
+                break
+        cors = _cors_headers_for(path, origin)
+        if scope.get("method", "").upper() == "OPTIONS" and cors:
+            headers = [
+                (name.lower().encode("latin-1"), value.encode("latin-1"))
+                for name, value in cors.items()
+            ]
+            await send({"type": "http.response.start", "status": 204, "headers": headers})
+            await send({"type": "http.response.body", "body": b""})
+            return
+        if not cors:
+            await self.app(scope, receive, send)
+            return
+
+        async def send_with_cors(message):
+            if message.get("type") == "http.response.start":
+                headers = [
+                    (name, value)
+                    for name, value in message.get("headers", [])
+                    if name.decode("latin-1").lower() not in _CORS_HEADERS
+                ]
+                headers.extend(
+                    (name.lower().encode("latin-1"), value.encode("latin-1"))
+                    for name, value in cors.items()
+                )
+                message = {**message, "headers": headers}
+            await send(message)
+
+        await self.app(scope, receive, send_with_cors)
 
 
 def _apply_security_headers(response):
@@ -136,6 +232,15 @@ def _apply_security_headers(response):
 
 @app.middleware("http")
 async def launch_security_boundary(request: Request, call_next):
+    # CORS preflight: answer 204 before routing (no OPTIONS routes
+    # exist; a 405 would fail every browser preflight) — but only
+    # where CORS applies. Non-approved origins on paid routes fall
+    # through untouched, so their preflights still fail closed.
+    if request.method.upper() == "OPTIONS" and _cors_applies(request):
+        return _apply_security_headers(
+            _apply_hardened_cors(request, Response(status_code=204))
+        )
+
     if is_legacy_route_blocked(request.url.path):
         return _apply_security_headers(JSONResponse(
             status_code=410,
@@ -1379,5 +1484,8 @@ else:
         max_bytes_getter=lambda: MAX_REQUEST_BYTES,
     )
 
+# Outermost: stamps the hardened CORS decision on payment-layer
+# short-circuits (402 challenges, fail-closed refusals) too.
+app.add_middleware(CorsBoundaryMiddleware)
 
 app.mount("/", legacy.app)
