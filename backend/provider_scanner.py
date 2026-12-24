@@ -8,8 +8,9 @@ from scanner import (
     RULES_EXECUTED,
     SEVERITY_WEIGHTS,
     _calc_score,
-    _derive_gates,
+    derive_gates_with_coverage,
     derive_status_with_coverage,
+    describe_inconclusive,
     _run_checks,
 )
 from source_adapters import fetch_snapshot, normalize_provider_key
@@ -27,8 +28,11 @@ def scan_snapshot(snapshot: dict[str, Any]) -> dict[str, Any]:
     for finding in findings:
         finding["source"] = f"live_{key}_scan"
 
+    # A source that does not report coverage has not shown it was complete, so
+    # it is recorded as unreported and can never produce a SAFE verdict.
     coverage = snapshot.get("coverage") or {
-        "files_examined": len(file_map), "files_total": len(file_map), "truncated": False,
+        "files_examined": len(file_map), "files_total": len(file_map),
+        "truncated": True, "coverage_reported": False,
     }
     if int(coverage.get("files_examined") or 0) == 0:
         # Zero examined files is not a verdict (rail contract: an
@@ -50,14 +54,8 @@ def scan_snapshot(snapshot: dict[str, Any]) -> dict[str, Any]:
         }
     score = _calc_score(findings)
     status = derive_status_with_coverage(score, findings, coverage)
-    gates = _derive_gates(signals, findings)
-    inconclusive_reason = None
-    if status == "INCONCLUSIVE":
-        inconclusive_reason = (
-            f"Partial examination: {coverage.get('files_examined')} of "
-            f"{coverage.get('files_total')} files examined within scan caps; "
-            "absence of findings is not proof of safety."
-        )
+    gates = derive_gates_with_coverage(signals, findings, coverage)
+    inconclusive_reason = describe_inconclusive(status, coverage)
     repo_id = snapshot.get("repository_id") or "uploaded-repository"
     parts = [p for p in str(repo_id).split("/") if p]
     owner = "/".join(parts[:-1]) if len(parts) > 1 else None

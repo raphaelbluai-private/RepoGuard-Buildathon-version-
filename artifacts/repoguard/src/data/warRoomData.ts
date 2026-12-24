@@ -30,7 +30,8 @@ export interface ScanResult {
   findings: Risk[];
   score: number;
   scoreProjected: number;
-  status: "SAFE_TO_SHIP" | "NEEDS_REVIEW" | "SHIP_BLOCKED";
+  status: "SAFE_TO_SHIP" | "NEEDS_REVIEW" | "SHIP_BLOCKED" | "INCONCLUSIVE";
+  inconclusive_reason?: string | null; // why a clean-looking scan is not a SAFE verdict
   gates: SafetyGate[];
 }
 

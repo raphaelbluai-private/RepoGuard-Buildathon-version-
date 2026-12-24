@@ -10,6 +10,8 @@ import time
 from pathlib import Path
 from typing import Any
 
+from scanner import is_retryable_partial
+
 _DEFAULT_DB = str(Path(__file__).resolve().parent / "repoguard-cache.sqlite3")
 CACHE_DB_PATH = os.environ.get("REPOGUARD_CACHE_DB", _DEFAULT_DB)
 CACHE_TTL_SECONDS = int(os.environ.get("REPOGUARD_CACHE_TTL_SECONDS", "900"))
@@ -81,6 +83,8 @@ def get(repo_key: str, commit_sha: str | None) -> dict[str, Any] | None:
 
 def put(repo_key: str, commit_sha: str | None, result: dict[str, Any]) -> None:
     if not repo_key or not commit_sha or not isinstance(result, dict) or not result.get("ok", True):
+        return
+    if is_retryable_partial(result):
         return
     payload = json.dumps(result, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     with _LOCK, _connect() as conn:

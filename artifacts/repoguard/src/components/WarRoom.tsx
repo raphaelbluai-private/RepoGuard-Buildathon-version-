@@ -204,10 +204,15 @@ export default function WarRoom({ theme }: WarRoomProps) {
     isSample           ? GATES_BEFORE :
                          [];
 
+  // A fix plan cannot supply files the scan never read, so an inconclusive
+  // scan keeps its own status and checklist after a plan is generated.
+  const isInconclusive = isReal && realScan?.status === "INCONCLUSIVE";
+  const showsFixed = fixesApplied && !isInconclusive;
+
   // After fixes: real scans flip every gate to pass; sample uses GATES_AFTER.
   const gates: SafetyGate[] =
     !hasScan       ? [] :
-    !fixesApplied  ? baseGates :
+    !showsFixed    ? baseGates :
     isReal         ? baseGates.map(g => ({ ...g, state: "pass" as const, detail: "Resolved post-fix" })) :
                      GATES_AFTER;
 
@@ -239,15 +244,16 @@ export default function WarRoom({ theme }: WarRoomProps) {
 
   const statusLabel =
     !hasScan                                  ? "—" :
-    fixesApplied                              ? "READY TO SHIP" :
+    showsFixed                                ? "READY TO SHIP" :
     realStatus === "SAFE_TO_SHIP"             ? "SAFE TO SHIP" :
     realStatus === "NEEDS_REVIEW"             ? "NEEDS REVIEW" :
+    realStatus === "INCONCLUSIVE"             ? "INCONCLUSIVE" :
                                                 "SHIP BLOCKED";
 
   const statusColor =
     !hasScan                                  ? "#FCA5A5" :
-    fixesApplied || realStatus === "SAFE_TO_SHIP" ? "#6EE7B7" :
-    realStatus === "NEEDS_REVIEW"             ? "#FCD34D" :
+    showsFixed || realStatus === "SAFE_TO_SHIP" ? "#6EE7B7" :
+    realStatus === "NEEDS_REVIEW" || realStatus === "INCONCLUSIVE" ? "#FCD34D" :
                                                 "#FCA5A5";
 
   const criticalCount = risks.filter(r => r.severity === "critical").length;
@@ -255,7 +261,7 @@ export default function WarRoom({ theme }: WarRoomProps) {
   const mediumCount   = risks.filter(r => r.severity === "medium").length;
   const lowCount      = risks.filter(r => r.severity === "low").length;
 
-  const safeToShip = hasScan && (fixesApplied || realStatus === "SAFE_TO_SHIP");
+  const safeToShip = hasScan && (showsFixed || realStatus === "SAFE_TO_SHIP");
   const topBlocker = risks.find(r => r.severity === "critical")
                   ?? risks.find(r => r.severity === "high")
                   ?? risks[0];
@@ -632,6 +638,11 @@ export default function WarRoom({ theme }: WarRoomProps) {
                 <span style={{ color: "#FCD34D" }}>{realScan.filesUnavailable} not found / skipped</span>
               )}
             </div>
+            {realScan.status === "INCONCLUSIVE" && (
+              <div role="status" style={{ marginTop: 8, color: "#FCD34D", fontSize: 12, lineHeight: 1.5 }}>
+                {realScan.inconclusive_reason ?? "Parts of this repository were not examined, so no safe verdict is given."}
+              </div>
+            )}
             {filesScanned.length > 0 && (
               <div style={{ marginTop: 6, color: subtle, fontFamily: "monospace", fontSize: 11,
                 wordBreak: "break-all", overflowWrap: "anywhere" }}>
@@ -665,6 +676,7 @@ export default function WarRoom({ theme }: WarRoomProps) {
                   score: realScan.score,
                   scoreProjected: realScan.scoreProjected,
                   status: realScan.status,
+                  inconclusiveReason: realScan.inconclusive_reason,
                   rulesExecuted: realScan.rulesExecuted,
                   filesScanned: realScan.filesScanned,
                   filesUnavailable: realScan.filesUnavailable,

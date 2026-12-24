@@ -18,7 +18,7 @@ from typing import Any
 
 import requests
 
-from scanner import normalize_repo, scan_repo, RULES_EXECUTED
+from scanner import is_retryable_partial, normalize_repo, scan_repo, RULES_EXECUTED
 
 GITHUB_API = "https://api.github.com"
 TIMEOUT = 8
@@ -261,6 +261,8 @@ def to_v1_contract(
         "commit": identity["commit_sha"],
         "score": scan_result.get("score"),
         "status": status,
+        "coverage": scan_result.get("coverage"),
+        "inconclusive_reason": scan_result.get("inconclusive_reason"),
         "rules_executed": scan_result.get("rulesExecuted", RULES_EXECUTED),
         "finding_count": len(findings),
         "critical": counts["critical"],
@@ -298,6 +300,8 @@ def commercial_scan(repo_input: str) -> tuple[dict[str, Any], int]:
         return scan_result, status
 
     payload = to_v1_contract(scan_result, identity, cache_hit=False)
+    if is_retryable_partial(payload):
+        return payload, 200
     cache_put(
         key,
         identity["owner"],
