@@ -947,6 +947,53 @@ def _derive_status(score, findings):
     return "SAFE_TO_SHIP"
 
 
+def coverage_is_complete(coverage: Any) -> bool:
+    """True only when the scan can show that it read the whole repository.
+
+    Fails closed: missing, malformed, truncated, failed or short coverage is
+    incomplete. Callers must never treat "not reported" as "fully covered".
+    """
+    if not isinstance(coverage, dict):
+        return False
+    try:
+        examined = int(coverage["files_examined"])
+        total = int(coverage["files_total"])
+        failed = int(coverage.get("fetch_failed") or 0)
+    except (KeyError, TypeError, ValueError):
+        return False
+    return examined > 0 and examined >= total and failed == 0 and not coverage.get("truncated")
+
+
+def describe_inconclusive(status: str, coverage: Any) -> str | None:
+    """Plain-language reason for an INCONCLUSIVE verdict, else None."""
+    if status != "INCONCLUSIVE":
+        return None
+    if not isinstance(coverage, dict) or coverage.get("coverage_reported") is False:
+        return (
+            "The source did not report how much of the repository was examined; "
+            "absence of findings is not proof of safety."
+        )
+    return (
+        f"Partial examination: {coverage.get('files_examined')} of "
+        f"{coverage.get('files_total')} files examined within scan caps; "
+        "absence of findings is not proof of safety."
+    )
+
+
+def is_retryable_partial(result: Any) -> bool:
+    """True when files failed to download, so a rescan may see more.
+
+    Such a result must not be cached against the commit: a passing network
+    fault would otherwise be served as the answer until the entry expires.
+    Size-cap truncation is deterministic and stays cacheable.
+    """
+    coverage = result.get("coverage") if isinstance(result, dict) else None
+    try:
+        return int((coverage or {}).get("fetch_failed") or 0) > 0
+    except (AttributeError, TypeError, ValueError):
+        return True
+
+
 def derive_status_with_coverage(score, findings, coverage: dict | None):
     """Coverage-honest verdict (audit fix #2).
 
@@ -954,21 +1001,43 @@ def derive_status_with_coverage(score, findings, coverage: dict | None):
     repository. Blocking evidence stays blocking (it is real), but a clean
     result over an empty or truncated examination is INCONCLUSIVE — never
     SAFE. `coverage` = {files_examined, files_total, truncated}.
+    Missing or malformed coverage is treated as incomplete, not as complete.
     """
     status = _derive_status(score, findings)
     if status == "SHIP_BLOCKED":
         return status
-    if coverage is None:
-        return status
-    examined = int(coverage.get("files_examined") or 0)
-    total = int(coverage.get("files_total") or 0)
-    truncated = bool(coverage.get("truncated"))
-    if examined == 0:
+    if isinstance(coverage, dict) and not coverage.get("files_examined"):
         return "INCONCLUSIVE"
-    if truncated or (total > 0 and examined < total):
+    if not coverage_is_complete(coverage):
         # Partial examination: findings found are real, absence is not proof.
         return "INCONCLUSIVE" if status == "SAFE_TO_SHIP" else status
     return status
+
+
+# Gates whose "pass" means "nothing bad was seen". That claim needs a complete
+# examination. The other gates pass on something that was actually found.
+_ABSENCE_GATES = {"g1", "g5", "g6"}
+
+
+def derive_gates_with_coverage(signals, findings, coverage: dict | None):
+    """Checklist that never shows an unproven "nothing found" as a pass."""
+    gates = _derive_gates(signals, findings)
+    if coverage_is_complete(coverage):
+        return gates
+    absence = set(_ABSENCE_GATES)
+    if not signals.get("has_env_usage"):
+        absence.add("g2")  # "No env var usage detected" is also an absence claim
+    seen = coverage if isinstance(coverage, dict) else {}
+    if seen.get("coverage_reported", True) and seen.get("files_total"):
+        detail = (f"Not proven: {seen.get('files_examined') or 0} of "
+                  f"{seen['files_total']} files examined")
+    else:
+        detail = "Not proven: scan coverage was not reported"
+    for gate in gates:
+        if gate["id"] in absence and gate["state"] == "pass":
+            gate["state"] = "warning"
+            gate["detail"] = detail
+    return gates
 
 
 def _derive_gates(signals, findings):
@@ -1400,7 +1469,7 @@ def scan_repo(repo_input: str, token: str | None = None) -> dict[str, Any]:
     findings, signals = _run_checks(file_map)
     score = _calc_score(findings)
     status = derive_status_with_coverage(score, findings, coverage)
-    gates = _derive_gates(signals, findings)
+    gates = derive_gates_with_coverage(signals, findings, coverage)
 
     files_unavailable = max(0, coverage["files_total"] - len(files_seen))
 
@@ -1432,5 +1501,6 @@ def scan_repo(repo_input: str, token: str | None = None) -> dict[str, Any]:
             SEVERITY_WEIGHTS.get(f["severity"], 0) for f in findings
         )),
         "status": status,
+        "inconclusive_reason": describe_inconclusive(status, coverage),
         "gates": gates,
     }

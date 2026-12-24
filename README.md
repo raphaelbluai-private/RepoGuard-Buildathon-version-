@@ -29,7 +29,7 @@ Open the deployed app → paste a public GitHub repo URL or `owner/repo` → sca
 
 **Output (Safe-to-Ship Report):**
 - Integrity score (0–100), projected score after fixes
-- Status: `SHIP_BLOCKED` / `NEEDS_REVIEW` / `SAFE_TO_SHIP`
+- Status: `SHIP_BLOCKED` / `NEEDS_REVIEW` / `INCONCLUSIVE` / `SAFE_TO_SHIP`
 - Findings broken down by severity (critical / high / medium / low)
 - 8-gate Safe-to-Ship Checklist
 - Per-finding triage (Open / Needs Review / Resolved Manually / Accepted Risk)
@@ -58,6 +58,8 @@ Open the deployed app → paste a public GitHub repo URL or `owner/repo` → sca
 Severity weights: `critical=25 high=15 medium=8 low=3`. Score = `100 − Σ(weights)` clamped to `[0, 100]`.
 
 Status thresholds: any critical or `score < 60` → `SHIP_BLOCKED`; any high or `score < 85` → `NEEDS_REVIEW`; otherwise `SAFE_TO_SHIP`.
+
+A clean result is `SAFE_TO_SHIP` only when the scan can show it read every file. If files failed to download, were over the size caps, or coverage was not reported, the result is `INCONCLUSIVE`, and checklist items that rest on "nothing found" show as warnings instead of passes. Results with failed downloads are not cached, so a rescan can complete them.
 
 ## Stack
 

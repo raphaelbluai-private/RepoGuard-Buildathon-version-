@@ -17,7 +17,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from scanner import normalize_repo, scan_repo
+from scanner import is_retryable_partial, normalize_repo, scan_repo
 
 from x402.http import FacilitatorConfig, HTTPFacilitatorClient, PaymentOption
 from x402.http.middleware.fastapi import PaymentMiddlewareASGI
@@ -293,6 +293,8 @@ def _cache_get(repo_key: str, sha: str | None):
 
 def _cache_put(repo_key: str, sha: str | None, result: dict):
     if not repo_key or not sha or not isinstance(result, dict) or not result.get("ok", True):
+        return
+    if is_retryable_partial(result):
         return
     key = f"{repo_key}@{sha}"
     with _SCAN_CACHE_LOCK:
