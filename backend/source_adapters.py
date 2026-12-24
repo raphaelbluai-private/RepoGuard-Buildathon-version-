@@ -14,6 +14,11 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
+from file_classification import (
+    BINARY_KNOWN, TEXT, classify_by_extension, classify_content,
+    new_coverage, record_binary,
+)
+
 
 @dataclass(frozen=True)
 class RepositoryRef:
@@ -529,8 +534,7 @@ _BINARY_EXTENSIONS = {
 
 
 def _is_binary_path(path: str) -> bool:
-    lower = path.lower()
-    return any(lower.endswith(ext) for ext in _BINARY_EXTENSIONS)
+    return classify_by_extension(path) != TEXT
 
 
 def _list_tree_entries(repo_dir: str, provider: str) -> list[tuple[str, str]]:
@@ -652,15 +656,11 @@ def _collect_tree_files(repo_dir: str, provider: str, core_files: list[str]):
         return 2
 
     ordered = sorted(entries, key=_priority)
-    coverage = {"files_examined": 0, "files_total": len(entries), "truncated": False,
-                "skipped_binary": 0, "skipped_oversize": 0, "fetch_failed": 0}
+    coverage = new_coverage(len(entries))
 
-    candidates: list[tuple[str, str]] = []
-    for path, oid in ordered:
-        if _is_binary_path(path):
-            coverage["skipped_binary"] += 1
-            continue
-        candidates.append((path, oid))
+    # Every blob is a candidate until content classification: a script
+    # renamed logo.png must be read and scanned as text (Spec 3).
+    candidates: list[tuple[str, str]] = list(ordered)
 
     sizes = _batch_blob_sizes(repo_dir, provider, [oid for _, oid in candidates])
     selected: list[tuple[str, str]] = []
@@ -674,10 +674,17 @@ def _collect_tree_files(repo_dir: str, provider: str, core_files: list[str]):
             coverage["truncated"] = True
             continue
         if size > MAX_FILE_BYTES:
-            coverage["skipped_oversize"] += 1
-            coverage["truncated"] = True
+            ext_class = classify_by_extension(path)
+            if ext_class != TEXT:
+                record_binary(coverage, path, ext_class)
+            else:
+                coverage["text_total"] += 1
+                coverage["skipped_oversize"] += 1
+                coverage["truncated"] = True
             continue
         if len(selected) >= MAX_TREE_FILES or total_bytes + size > MAX_TOTAL_BYTES:
+            if classify_by_extension(path) == TEXT:
+                coverage["text_total"] += 1
             coverage["truncated"] = True
             continue
         selected.append((path, oid))
@@ -704,9 +711,13 @@ def _collect_tree_files(repo_dir: str, provider: str, core_files: list[str]):
             coverage["fetch_failed"] += 1
             coverage["truncated"] = True
             continue
-        if b"\x00" in data[:4096]:
-            coverage["skipped_binary"] += 1
+        classification, mismatch = classify_content(path, data)
+        if mismatch:
+            coverage["extension_mismatches"].append(path)
+        if classification != TEXT:
+            record_binary(coverage, path, classification)
             continue
+        coverage["text_total"] += 1
         content = data.decode("utf-8", errors="replace")
         file_map[path] = content
         files_meta.append({

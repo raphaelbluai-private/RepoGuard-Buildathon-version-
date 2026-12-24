@@ -204,17 +204,18 @@ export default function WarRoom({ theme }: WarRoomProps) {
     isSample           ? GATES_BEFORE :
                          [];
 
-  // A fix plan cannot supply files the scan never read, so an inconclusive
-  // scan keeps its own status and checklist after a plan is generated.
+  // Spec 3: generating a fix plan fixes nothing. A real scan keeps its
+  // verdict, checklist, and score verbatim until the fixes are applied
+  // and the repository is rescanned — the plan can restate or downgrade
+  // the verdict, never upgrade it to READY TO SHIP. Only the seeded
+  // sample demo shows its scripted before/after.
   const isInconclusive = isReal && realScan?.status === "INCONCLUSIVE";
-  const showsFixed = fixesApplied && !isInconclusive;
+  const showsFixed = isSample && fixesApplied;
 
-  // After fixes: real scans flip every gate to pass; sample uses GATES_AFTER.
   const gates: SafetyGate[] =
     !hasScan       ? [] :
-    !showsFixed    ? baseGates :
-    isReal         ? baseGates.map(g => ({ ...g, state: "pass" as const, detail: "Resolved post-fix" })) :
-                     GATES_AFTER;
+    showsFixed     ? GATES_AFTER :
+                     baseGates;
 
   const scoreBefore =
     isReal && realScan ? realScan.score :
@@ -226,7 +227,7 @@ export default function WarRoom({ theme }: WarRoomProps) {
     isSample           ? SCORE_AFTER :
                          0;
 
-  const scoreCurrent = !hasScan ? 100 : (fixesApplied ? scoreAfter : scoreBefore);
+  const scoreCurrent = !hasScan ? 100 : (showsFixed ? scoreAfter : scoreBefore);
   const scoreDelta = Math.max(0, scoreAfter - scoreBefore);
 
   const projectName =
@@ -638,6 +639,11 @@ export default function WarRoom({ theme }: WarRoomProps) {
                 <span style={{ color: "#FCD34D" }}>{realScan.filesUnavailable} not found / skipped</span>
               )}
             </div>
+            {realScan.coverage_note && (
+              <div role="status" style={{ marginTop: 8, color: subText, fontSize: 12, lineHeight: 1.5 }}>
+                {realScan.coverage_note}
+              </div>
+            )}
             {realScan.status === "INCONCLUSIVE" && (
               <div role="status" style={{ marginTop: 8, color: "#FCD34D", fontSize: 12, lineHeight: 1.5 }}>
                 {realScan.inconclusive_reason ?? "Parts of this repository were not examined, so no safe verdict is given."}
@@ -793,7 +799,7 @@ export default function WarRoom({ theme }: WarRoomProps) {
               <RiskCardView
                 key={r.id}
                 risk={r}
-                fixed={fixesApplied}
+                fixed={showsFixed}
                 selected={selectedRiskId === r.id}
                 onClick={() => setSelectedRiskId(id => id === r.id ? null : r.id)}
                 statusOverride={statusOverrides[r.id]}
@@ -882,8 +888,8 @@ export default function WarRoom({ theme }: WarRoomProps) {
                     ✦ Generate Fix Plan
                   </button>
                   <div style={{ fontSize: 12, color: subText, lineHeight: 1.5 }}>
-                    Generates the deterministic fix plan for this risk and updates the
-                    Safe-to-Ship Checklist + Integrity Score.
+                    Generates the deterministic fix plan for this risk. The verdict,
+                    checklist, and score stay as scanned until fixes are applied and the repo is rescanned.
                   </div>
                 </div>
               ) : (
@@ -899,7 +905,7 @@ export default function WarRoom({ theme }: WarRoomProps) {
                       background: "rgba(110,231,183,0.20)", border: "1px solid rgba(110,231,183,0.55)",
                       color: "#6EE7B7", fontSize: 11, fontWeight: 800,
                     }}>✓</span>
-                    Deterministic Fix Plan · Applied
+                    {isReal ? "Deterministic Fix Plan · Provisional — verdict unchanged until rescan" : "Deterministic Fix Plan · Applied"}
                   </div>
                   <ol style={{ margin: 0, paddingLeft: 20, color: text, fontSize: 13.5, lineHeight: 1.7 }}>
                     {selectedRisk.fixPlan.map((step, i) => (
@@ -975,8 +981,8 @@ export default function WarRoom({ theme }: WarRoomProps) {
           risks={risks}
           gates={gates}
           scoreBefore={scoreBefore}
-          scoreAfter={fixesApplied ? scoreAfter : scoreCurrent}
-          fixesApplied={fixesApplied}
+          scoreAfter={showsFixed ? scoreAfter : scoreCurrent}
+          fixesApplied={showsFixed}
           statusLabel={statusLabel}
           statusColor={statusColor}
           isSample={isSample}

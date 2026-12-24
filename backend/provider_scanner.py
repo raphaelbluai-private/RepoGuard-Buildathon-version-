@@ -13,6 +13,7 @@ from scanner import (
     describe_inconclusive,
     _run_checks,
 )
+from file_classification import coverage_note
 from source_adapters import fetch_snapshot, normalize_provider_key
 
 
@@ -79,7 +80,7 @@ def scan_snapshot(snapshot: dict[str, Any]) -> dict[str, Any]:
         "commitTimestamp": snapshot.get("commit_timestamp"),
         "scanTime": datetime.now(timezone.utc).isoformat(),
         "filesScanned": list(file_map.keys()),
-        "filesUnavailable": max(0, int(coverage.get("files_total") or 0) - len(file_map)),
+        "filesUnavailable": max(0, int(coverage.get("text_total", coverage.get("files_total") or 0)) - len(file_map)),
         "coverage": coverage,
         "rulesExecuted": RULES_EXECUTED,
         "findings": findings,
@@ -89,6 +90,7 @@ def scan_snapshot(snapshot: dict[str, Any]) -> dict[str, Any]:
         )),
         "status": status,
         "inconclusive_reason": inconclusive_reason,
+        "coverage_note": coverage_note(coverage),
         "gates": gates,
         "snapshot": {
             "provider": key,
