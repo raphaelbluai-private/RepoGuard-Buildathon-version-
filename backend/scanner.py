@@ -21,6 +21,12 @@ from typing import Any
 
 import requests
 
+from file_classification import (
+    BINARY_KNOWN, EMBEDDED, EXECUTABLE, TEXT, BINARY_UNKNOWN,
+    classify_by_extension, classify_content, coverage_note,
+    new_coverage, record_binary,
+)
+
 GITHUB_API = "https://api.github.com"
 TIMEOUT = 8
 
@@ -913,6 +919,24 @@ def _run_checks(file_map: dict[str, str]):
                 },
             )
 
+    # ── Check: script-bearing SVG (SVG is text; it is scanned as text) ──
+    for path, content in file_map.items():
+        if path.lower().endswith(".svg") and re.search(
+                r"<script|\son\w+\s*=|javascript:", content, re.IGNORECASE):
+            fb.add(
+                category="Unsafe Shell Execution", severity="high", file=path,
+                title=f"Script-bearing SVG in {path}",
+                what="An SVG file contains script, an event handler, or a javascript: URI.",
+                why="SVG script executes in the viewer's browser when the image is opened directly.",
+                how="Remove script/handlers from the SVG or serve it with a restrictive Content-Security-Policy.",
+                fix_plan=[f"Strip script and event handlers from {path}", "Re-run the scan"],
+                evidence={
+                    "ruleId": "SVG_SCRIPT", "evidenceType": "pattern_match",
+                    "evidenceFile": path, "evidenceSnippet": "script content in SVG",
+                    "evidenceLine": None, "confidence": "high", "source": "live_github_scan",
+                },
+            )
+
     signals = {
         "has_env_committed": has_env_committed,
         "has_env_example": has_env_example,
@@ -961,7 +985,22 @@ def coverage_is_complete(coverage: Any) -> bool:
         failed = int(coverage.get("fetch_failed") or 0)
     except (KeyError, TypeError, ValueError):
         return False
-    return examined > 0 and examined >= total and failed == 0 and not coverage.get("truncated")
+    if examined <= 0 or failed or coverage.get("truncated"):
+        return False
+    # Executable / unknown / payload-carrying binaries were not examined
+    # and cannot be waved through (Spec 3). Known binaries are listed in
+    # binary_files and are outside the text denominator.
+    for key in ("executable_binaries", "unknown_binaries", "embedded_payload_files"):
+        if coverage.get(key):
+            return False
+    if coverage.get("text_total") is not None:
+        try:
+            return examined >= int(coverage["text_total"])
+        except (TypeError, ValueError):
+            return False
+    # Legacy coverage (pre-Spec-3, no classification): binaries counted
+    # against coverage, so a shortfall stays inconclusive.
+    return examined >= total
 
 
 def describe_inconclusive(status: str, coverage: Any) -> str | None:
@@ -973,9 +1012,17 @@ def describe_inconclusive(status: str, coverage: Any) -> str | None:
             "The source did not report how much of the repository was examined; "
             "absence of findings is not proof of safety."
         )
+    for key, label in (("executable_binaries", "executable binary file(s) present and not code-scanned"),
+                       ("unknown_binaries", "unrecognized binary file(s) present and not code-scanned"),
+                       ("embedded_payload_files", "image file(s) with data appended after the image end marker")):
+        files = coverage.get(key) or []
+        if files:
+            return (f"{len(files)} {label}: {', '.join(files[:5])}; "
+                    "absence of findings is not proof of safety.")
+    denominator = coverage.get("text_total", coverage.get("files_total"))
     return (
         f"Partial examination: {coverage.get('files_examined')} of "
-        f"{coverage.get('files_total')} files examined within scan caps; "
+        f"{denominator} text files examined within scan caps; "
         "absence of findings is not proof of safety."
     )
 
@@ -1030,7 +1077,7 @@ def derive_gates_with_coverage(signals, findings, coverage: dict | None):
     seen = coverage if isinstance(coverage, dict) else {}
     if seen.get("coverage_reported", True) and seen.get("files_total"):
         detail = (f"Not proven: {seen.get('files_examined') or 0} of "
-                  f"{seen['files_total']} files examined")
+                  f"{seen.get('text_total', seen['files_total'])} files examined")
     else:
         detail = "Not proven: scan coverage was not reported"
     for gate in gates:
@@ -1143,8 +1190,7 @@ _BINARY_EXTENSIONS = {
 
 
 def _looks_binary(path: str, size: int | None = None) -> bool:
-    lower = path.lower()
-    return any(lower.endswith(ext) for ext in _BINARY_EXTENSIONS)
+    return classify_by_extension(path) != TEXT
 
 
 def _fetch_tree(owner: str, repo: str, ref: str, token: str | None = None):
@@ -1224,8 +1270,7 @@ def _fetch_via_tarball(owner: str, repo: str, branch: str, token: str | None = N
     except requests.RequestException:
         return None
 
-    coverage = {"files_examined": 0, "files_total": 0, "truncated": False,
-                "skipped_binary": 0, "skipped_oversize": 0, "fetch_failed": 0}
+    coverage = new_coverage()
     try:
         with tarfile.open(fileobj=io.BytesIO(bytes(raw)), mode="r:gz") as tf:
             members = [m for m in tf.getmembers() if m.isfile()]
@@ -1245,21 +1290,33 @@ def _fetch_via_tarball(owner: str, repo: str, branch: str, token: str | None = N
             files_seen: list[str] = []
             total_bytes = 0
             for path, member in entries:
-                if _looks_binary(path, member.size):
-                    coverage["skipped_binary"] += 1
-                    continue
+                ext_class = classify_by_extension(path)
                 if member.size > MAX_FILE_BYTES:
-                    coverage["skipped_oversize"] += 1
-                    coverage["truncated"] = True
+                    if ext_class == BINARY_KNOWN:
+                        record_binary(coverage, path, BINARY_KNOWN)  # listed, not scanned
+                    elif ext_class != TEXT:
+                        record_binary(coverage, path, ext_class)
+                    else:
+                        coverage["text_total"] += 1
+                        coverage["skipped_oversize"] += 1
+                        coverage["truncated"] = True
                     continue
                 if len(file_map) >= MAX_TREE_FILES or total_bytes + member.size > MAX_TOTAL_BYTES:
+                    if ext_class == TEXT:
+                        coverage["text_total"] += 1
                     coverage["truncated"] = True
                     continue
                 extracted = tf.extractfile(member)
                 data = extracted.read() if extracted else b""
-                if b"\x00" in data[:4096]:
-                    coverage["skipped_binary"] += 1
+                # Magic bytes decide, not the filename: text in a .png is
+                # scanned as text; an executable renamed .png is not.
+                classification, mismatch = classify_content(path, data)
+                if mismatch:
+                    coverage["extension_mismatches"].append(path)
+                if classification != TEXT:
+                    record_binary(coverage, path, classification)
                     continue
+                coverage["text_total"] += 1
                 file_map[path] = data.decode("utf-8", errors="replace")
                 files_seen.append(path)
                 total_bytes += len(data)
@@ -1276,8 +1333,7 @@ def _fetch_via_tree_api(owner: str, repo: str, branch: str, token: str | None = 
     core/config/CI files fetched first so a truncated examination
     still sees the highest-signal paths. Raises GitHubRateLimited.
     """
-    coverage = {"files_examined": 0, "files_total": 0, "truncated": False,
-                "skipped_binary": 0, "skipped_oversize": 0, "fetch_failed": 0}
+    coverage = new_coverage()
     tree_entries, tree_truncated = _fetch_tree(owner, repo, branch, token=token)
     if tree_entries is None:
         # Tree API unavailable: fall back to core+workflow paths, marked
@@ -1293,9 +1349,14 @@ def _fetch_via_tree_api(owner: str, repo: str, branch: str, token: str | None = 
     to_fetch: list[str] = []
     total_bytes = 0
     for path, size in ordered:
-        if _looks_binary(path, size):
-            coverage["skipped_binary"] += 1
+        # No content on this path, so extension classification only;
+        # the tarball/clone paths sniff magic bytes. Known binaries are
+        # listed outside the text denominator; executables block SAFE.
+        ext_class = classify_by_extension(path)
+        if ext_class != TEXT:
+            record_binary(coverage, path, ext_class)
             continue
+        coverage["text_total"] += 1
         if size and size > MAX_FILE_BYTES:
             coverage["skipped_oversize"] += 1
             coverage["truncated"] = True
@@ -1318,7 +1379,10 @@ def _fetch_via_tree_api(owner: str, repo: str, branch: str, token: str | None = 
             raise GitHubRateLimited()
         if outcome is not None:
             if "\x00" in outcome[:4096]:
-                coverage["skipped_binary"] += 1
+                # Text-named file with binary content: unknown binary,
+                # and it leaves the text denominator only as a blocker.
+                coverage["text_total"] -= 1
+                record_binary(coverage, path, BINARY_UNKNOWN)
                 continue
             file_map[path] = outcome  # type: ignore[assignment]
             files_seen.append(path)
@@ -1421,8 +1485,7 @@ def scan_repo(repo_input: str, token: str | None = None) -> dict[str, Any]:
 
     file_map: dict[str, str] = {}
     files_seen: list[str] = []
-    coverage = {"files_examined": 0, "files_total": 0, "truncated": False,
-                "skipped_binary": 0, "skipped_oversize": 0, "fetch_failed": 0}
+    coverage = new_coverage()
 
     # Batched fetch first (Dec 18 F4): the tarball endpoint returns
     # the whole tree in ONE API request, where the Contents API
@@ -1471,7 +1534,7 @@ def scan_repo(repo_input: str, token: str | None = None) -> dict[str, Any]:
     status = derive_status_with_coverage(score, findings, coverage)
     gates = derive_gates_with_coverage(signals, findings, coverage)
 
-    files_unavailable = max(0, coverage["files_total"] - len(files_seen))
+    files_unavailable = max(0, int(coverage.get("text_total") or 0) - len(files_seen))
 
     return {
         "ok": True,
@@ -1502,5 +1565,6 @@ def scan_repo(repo_input: str, token: str | None = None) -> dict[str, Any]:
         )),
         "status": status,
         "inconclusive_reason": describe_inconclusive(status, coverage),
+        "coverage_note": coverage_note(coverage),
         "gates": gates,
     }

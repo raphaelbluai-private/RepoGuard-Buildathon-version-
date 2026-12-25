@@ -32,6 +32,8 @@ export interface ScanResult {
   scoreProjected: number;
   status: "SAFE_TO_SHIP" | "NEEDS_REVIEW" | "SHIP_BLOCKED" | "INCONCLUSIVE";
   inconclusive_reason?: string | null; // why a clean-looking scan is not a SAFE verdict
+  coverage_note?: string | null; // text examined; binaries listed, not code-scanned
+  coverage?: Record<string, unknown> | null;
   gates: SafetyGate[];
 }
 
