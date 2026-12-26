@@ -16,7 +16,7 @@ from .canonical import canonical_bytes
 from .signing import PinnedIssuers, Signer, SignError
 
 MAX_DEPTH = 3
-MAX_TTL_SECONDS = 24 * 3600
+MAX_TTL_SECONDS = 3600  # short-lived scoped tokens only
 
 class RegistryError(ValueError):
     pass
@@ -33,6 +33,7 @@ class AgentRecord:
     expires_at: int
     scaffold_digest: str
     revoked: bool = False
+    agent_public_key: str = ""  # b64 raw Ed25519, issuer-bound at register
 
 @dataclass
 class AuditLog:
@@ -55,15 +56,22 @@ class AuditLog:
         return True
 
 class Registry:
-    def __init__(self, pins: PinnedIssuers, *, clock=time.time):
+    def __init__(self, pins: PinnedIssuers, *, clock=time.time,
+                 allowed_issuers=None):
+        # allowed_issuers: role allowlist for registration tokens. Wiring
+        # always passes it explicitly (disjoint from monitor identities);
+        # None keeps unit/package construction working but is not a
+        # production posture.
         self._pins, self._clock = pins, clock
+        self.allowed_issuers = (frozenset(allowed_issuers)
+                                if allowed_issuers is not None else None)
         self.agents: dict[str, AgentRecord] = {}
         self.audit = AuditLog()
 
     # -- issuance (operator / parent side) ---------------------------------
     def registration_payload(self, *, owner, purpose, scopes, scaffold_digest,
                              ttl_seconds, parent_agent_id=None, depth=0,
-                             agent_id=None) -> dict:
+                             agent_id=None, agent_public_key="") -> dict:
         now = int(self._clock())
         if not (0 < ttl_seconds <= MAX_TTL_SECONDS):
             raise RegistryError("ttl out of bounds")
@@ -75,10 +83,11 @@ class Registry:
                 "parent_agent_id": parent_agent_id, "depth": depth,
                 "issued_at": now, "expires_at": now + ttl_seconds,
                 "scaffold_digest": scaffold_digest,
+                "agent_public_key": agent_public_key,
                 "nonce": secrets.token_hex(16)}
 
     def register(self, token: str) -> AgentRecord:
-        p = self._pins.verify(token)  # SignError propagates: unpinned/forged
+        p = self._pins.verify(token, allowed_issuers=self.allowed_issuers)
         if p.get("kind") != "agent_registration":
             raise RegistryError("not a registration token")
         now = int(self._clock())
@@ -100,9 +109,19 @@ class Registry:
                 raise RegistryError("child outlives parent")
             if p["depth"] != parent.depth + 1 or p["depth"] > MAX_DEPTH:
                 raise RegistryError("spawn depth violation")
+        agent_key = p.get("agent_public_key") or ""
+        if agent_key:
+            import base64
+            try:
+                raw = base64.b64decode(agent_key, validate=True)
+            except Exception as e:
+                raise RegistryError(f"agent_public_key malformed: {e}") from e
+            if len(raw) != 32:
+                raise RegistryError("agent_public_key must be raw 32 bytes")
         rec = AgentRecord(p["agent_id"], p["owner"], p["purpose"],
                           frozenset(p["scopes"]), parent_id, p["depth"],
-                          p["issued_at"], p["expires_at"], p["scaffold_digest"])
+                          p["issued_at"], p["expires_at"], p["scaffold_digest"],
+                          agent_public_key=agent_key)
         self.agents[rec.agent_id] = rec
         self.audit.append({"event": "register", "agent_id": rec.agent_id,
                            "parent_agent_id": parent_id, "at": now})
@@ -128,11 +147,12 @@ class Registry:
         os.replace(tmp, path)  # atomic
 
     @classmethod
-    def load(cls, path, pins: PinnedIssuers, *, clock=time.time) -> "Registry":
+    def load(cls, path, pins: PinnedIssuers, *, clock=time.time,
+             allowed_issuers=None) -> "Registry":
         import json
         from pathlib import Path
         data = json.loads(Path(path).read_text(encoding="utf-8"))
-        reg = cls(pins, clock=clock)
+        reg = cls(pins, clock=clock, allowed_issuers=allowed_issuers)
         for a in data["agents"]:
             a["scopes"] = frozenset(a["scopes"])
             reg.agents[a["agent_id"]] = AgentRecord(**a)

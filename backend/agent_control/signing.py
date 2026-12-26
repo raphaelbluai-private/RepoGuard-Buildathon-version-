@@ -57,7 +57,16 @@ class PinnedIssuers:
     Loaded from operator config / secret broker, never from a token."""
     def __init__(self, pins: dict[str, tuple[str, bytes]]):
         self._pins = dict(pins)
-    def verify(self, token: str) -> dict:
+    @property
+    def issuer_ids(self) -> frozenset:
+        return frozenset(self._pins)
+    def verify(self, token: str, *, allowed_issuers=None) -> dict:
+        """Verify signature AND (when given) role allowlist.
+
+        Pinning alone is not authorization: a pinned monitor key must not
+        mint registration tokens and a registration issuer must not sign
+        scaffold pins. Callers pass the allowlist for their role; unknown
+        or unlisted issuers are rejected fail-closed."""
         try:
             raw_b64, sig_b64 = token.split(".")
             raw, sig = _b64d(raw_b64), _b64d(sig_b64)
@@ -72,6 +81,9 @@ class PinnedIssuers:
         issuer = payload.get("issuer_id")
         if issuer not in self._pins:
             raise SignError(f"unpinned issuer: {issuer!r}")
+        if allowed_issuers is not None and issuer not in allowed_issuers:
+            raise SignError(
+                f"issuer {issuer!r} not allowlisted for this role")
         kind, key = self._pins[issuer]
         # Re-canonicalize: signature must be over the exact canonical form,
         # so alternate encodings of the same object cannot verify.
@@ -91,3 +103,42 @@ class PinnedIssuers:
         else:
             raise SignError(f"unknown pin kind {kind!r}")
         return payload
+
+
+# --- signed agent requests (bearer token alone is never enough) ----------
+# Registration token binds agent_id -> agent_public_key (issuer-signed).
+# Each request carries an Ed25519 signature by the agent's own key over
+# method/path/scope/body-hash/timestamp/nonce, so a stolen token cannot
+# be replayed and a captured request cannot be re-aimed or re-sent.
+REQUEST_MAX_SKEW = 60  # seconds
+
+def request_signing_payload(*, agent_id, method, path, scope,
+                            body_sha256, timestamp, nonce) -> dict:
+    return {"kind": "agent_request", "agent_id": agent_id,
+            "method": method.upper(), "path": path, "scope": scope,
+            "body_sha256": body_sha256, "timestamp": int(timestamp),
+            "nonce": nonce}
+
+def sign_request(private_bytes: bytes, **kw) -> str:
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import (
+        Ed25519PrivateKey)
+    raw = canonical_bytes(request_signing_payload(**kw))
+    return _b64e(Ed25519PrivateKey.from_private_bytes(private_bytes).sign(raw))
+
+def verify_request_signature(agent_public_key_b64: str, signature_b64: str,
+                             **kw) -> None:
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import (
+        Ed25519PublicKey)
+    from cryptography.exceptions import InvalidSignature
+    try:
+        pub = base64.b64decode(agent_public_key_b64, validate=True)
+        sig = _b64d(signature_b64)
+    except Exception as e:
+        raise SignError(f"malformed agent key/signature: {e}") from e
+    if len(pub) != 32:
+        raise SignError("agent_public_key must be raw 32-byte Ed25519")
+    try:
+        Ed25519PublicKey.from_public_bytes(pub).verify(
+            sig, canonical_bytes(request_signing_payload(**kw)))
+    except InvalidSignature as e:
+        raise SignError("bad agent request signature") from e

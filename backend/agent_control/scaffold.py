@@ -51,8 +51,8 @@ def sign_pin(manifest: dict, signer: Signer, *, service: str,
 
 class ScaffoldPin:
     def __init__(self, pin_token: str, pins: PinnedIssuers, *, service: str,
-                 min_pin_version: int = 1):
-        p = pins.verify(pin_token)
+                 min_pin_version: int = 1, allowed_issuers=None):
+        p = pins.verify(pin_token, allowed_issuers=allowed_issuers)
         if p.get("kind") != "scaffold_pin" or p.get("service") != service:
             raise ScaffoldError("pin kind/service mismatch")
         if p.get("pin_version", 0) < min_pin_version:

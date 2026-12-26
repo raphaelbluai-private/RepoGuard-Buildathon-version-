@@ -16,12 +16,16 @@ class AgentControlGate:
     def __init__(self, *, registry: Registry, scaffold: ScaffoldPin,
                  scaffold_root: Path, rule_monitor: RuleMonitor,
                  behavior_monitor: BehaviorMonitor, arbiter: Arbiter,
-                 mode: str = "enforce"):
+                 mode: str = "enforce", registration_issuers=None):
         if mode not in ("enforce", "shadow"):
             raise ValueError("mode must be enforce or shadow")
         self.registry, self.scaffold, self.root = registry, scaffold, scaffold_root
         self.a, self.b, self.arbiter, self.mode = (
             rule_monitor, behavior_monitor, arbiter, mode)
+        # Role allowlist the adapter verifies registration tokens against.
+        self.registration_issuers = (
+            frozenset(registration_issuers)
+            if registration_issuers is not None else None)
 
     def check(self, req: ActionRequest) -> tuple[bool, str]:
         # RT-03 first: a tampered scaffold means the monitors themselves
@@ -32,6 +36,18 @@ class AgentControlGate:
         if req.scaffold_digest != self.scaffold.root_digest:
             return self._finish(req, False,
                                 "HALT scaffold: request digest != pin")
+        # Separate-process monitors must prove liveness with a fresh
+        # signed heartbeat before any verdict is trusted; silence,
+        # forgery, or replayed heartbeat = HALT (fail-closed).
+        for mon in (self.a, self.b):
+            heartbeat = getattr(mon, "heartbeat", None)
+            if heartbeat is not None:
+                try:
+                    heartbeat()
+                except Exception as e:
+                    return self._finish(
+                        req, False,
+                        f"HALT monitor heartbeat ({mon.monitor_id}): {e}")
         nonce = self.arbiter.new_nonce()
         verdicts = []
         for mon in (self.a, self.b):
