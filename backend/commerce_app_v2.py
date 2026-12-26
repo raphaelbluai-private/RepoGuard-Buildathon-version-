@@ -1488,4 +1488,28 @@ else:
 # short-circuits (402 challenges, fail-closed refusals) too.
 app.add_middleware(CorsBoundaryMiddleware)
 
+# RT-01/03/08 agent control (branch-only wiring): mode off by default;
+# shadow = audit only, enforce = halt before handler AND before payment
+# (added last = outermost in Starlette, ahead of PaymentMiddlewareASGI /
+# PaidRouteRefusalMiddleware). Health/products stay unmapped for probes.
+# Legacy /api scan surfaces are mapped too so they cannot bypass the gate
+# in configurations where legacy routes are not blocked.
+from pathlib import Path as _Path
+from agent_control.fastapi_adapter import make_middleware as _ac_mw
+from agent_control.wiring import build_from_env as _ac_build
+_ac = _ac_build(service="repoguard",
+                scaffold_root=_Path(__file__).resolve().parent.parent)
+if _ac is not None:
+    _gate, _pins = _ac
+    _scope_map = {p.endpoint: f"repoguard:{p.endpoint.rsplit('/', 1)[-1]}"
+                  for p in PRODUCTS.values()}
+    _scope_map.update({
+        "/internal/repoguard/scan": "repoguard:scan",
+        "/api/scan": "repoguard:scan",
+        "/api/demo-trigger": "repoguard:demo",
+        "/api/demo-resolve": "repoguard:demo",
+    })
+    app.add_middleware(_ac_mw(_gate, _pins, _scope_map))
+    app.state.agent_control_mode = _gate.mode
+
 app.mount("/", legacy.app)
